@@ -14,7 +14,8 @@ povel k aktualizaci.
 Zapojení podle variant `heltec_v4`, `heltec_v3` a `xiao_s3_wio` v MeshCore
 (`src/board.h`). V3 a XIAO nemají zesilovač: dosah je kratší než u V4.
 
-Stav: ovládání přes USB serial nebo Bluetooth LE, stav na displeji. Heltec V4,
+Stav: ovládání přes USB serial, Bluetooth LE nebo vlastní webovou stránku
+přes Wi-Fi (od 1.1.0, z jakéhokoli zařízení s prohlížečem, i bez internetu), stav na displeji. Heltec V4,
 Heltec V3 i XIAO ESP32-S3 + Wio-SX1262 (USB, Bluetooth, displej, aktualizace
 firmwaru i bootloaderu rádiem).
 
@@ -25,7 +26,7 @@ Vydání `updater-v<verze>` (Releases) obsahuje:
 | Soubor | Kam |
 |---|---|
 | `ldfu-updater-<deska>-<verze>-merged.bin` | celý obraz na adresu **0x0** |
-| `ldfu-updater-<deska>-<verze>-app.bin` | jen aplikace, na 0x10000 |
+| `ldfu-updater-<deska>-<verze>-app.bin` | jen aplikace: aktualizace updateru bez USB (stránka updateru, tools) nebo esptool na 0x10000 |
 | `SHA256SUMS.txt` | kontrolní součty |
 
 Mimo tag má verze v názvu i commit (`1.0.0+g5325fbc`). Verze je
@@ -40,6 +41,30 @@ Nahrání bez instalace (Chrome nebo Edge):
    nemačkat.** Obraz nesahá na oblast LittleFS, takže firmwary uložené
    v updateru zůstanou.
 4. **Program**, pak **Disconnect** a na desce **RST**.
+
+`-app.bin` na 0x10000 přes esptool: po aktualizaci bez USB běží updater
+z druhého oddílu, proto zároveň zapište 8 KiB `0xFF` na 0xE000 (otadata),
+jinak naběhne dál stará verze. Tools.meshcore.cz/ldfu to dělá samo.
+
+## Aktualizace updateru bez USB (od 1.1.0)
+
+Stránka updateru (Nastavení → **Aktualizace updateru**) nebo
+tools.meshcore.cz/ldfu přes Bluetooth / USB nahraje `…-app.bin` přímo do
+updateru (`put ota`). Updater ho zapíše do druhého aplikačního oddílu (mají
+ho všechny tři desky), zkontroluje CRC32, obraz ESP-IDF a značku desky
+(soubor pro jinou desku nebo `merged.bin` odmítne) a restartuje se do nové
+verze. Uložené firmwary, historie i nastavení zůstanou. Když se nahrávání
+přeruší nebo soubor nesedí, běží dál stará verze. Přes domácí Wi-Fi /
+hotspot stránka nabídne i stabilní verzi z tools.meshcore.cz, je-li novější.
+Displej ukazuje průběh („Aktualizace updateru“).
+
+## Historie aktualizací (od 1.1.0)
+
+Updater si pamatuje posledních 30 aktualizací repeaterů (LittleFS
+`/hist.txt`): čas, repeater (ID, deska), firmware, výsledek, dobu a signál
+oběma směry. Ukáže ji stránka updateru (Info) i tools. Čas posílají stránky
+při připojení (`time`), přes domácí Wi-Fi ho updater vezme i z NTP; bez
+času je u záznamu „čas neznámý“.
 
 ## Build a nahrání
 
@@ -58,14 +83,24 @@ pio device monitor               # konzole (115200)
   LittleFS, takže přežijí restart. Až 8 slotů, kolik se jich vejde, záleží na
   velikosti (LittleFS má na V4 asi 3,4 MB, na V3 a XIAO 5,4 MB; firmware
   repeateru 480–600 KB). Stejný
-  obraz nahraný znovu přepíše svůj slot. Firmware z verze 0.2 se při startu
-  přesune do slotu 1.
-- Relace s repeaterem: START s tokenem, čekání na mazání, okna po 16 blocích
+  obraz nahraný znovu přepíše svůj slot.
+- Relace s repeaterem: START, čekání na mazání, okna po 16 blocích
   240 B s potvrzením, POLL při ztrátě potvrzení, FINISH. Před každým oknem
   krátké LBT. Obnovení přerušené relace, pokud beacon nabízí stejný obraz.
+- Protokol v2 s bootloaderem LDFU 1.1.0 a novějším: token se nevysílá, START
+  ho dokazuje HMAC-SHA256 s náhodným číslem z beaconu a nese SHA-256 obrazu,
+  který repeater před spuštěním zkontroluje. S bootloaderem 1.0.x mluví
+  updater protokolem v1 (token v START čitelně). Verzi pozná podle beaconu.
+- Když se ztratí odpověď na START, updater ho opakuje až 30 s (repeater mezitím
+  maže a neposlouchá).
 - Výkon SX1262 22 dBm; na V4 front end v režimu plného PA (asi 28–30 dBm).
 - Bluetooth LE pod jménem `LDFU-XXXX` (konec MAC adresy): stejné příkazy
   a události jako přes USB. Viz níže.
+- Wi-Fi síť `LDFU-XXXX` s vlastní webovou stránkou na `http://192.168.111.1`
+  (od 1.1.0): ovládání z jakéhokoli zařízení s prohlížečem, i bez internetu. Viz níže.
+- Připojení k hotspotu telefonu nebo domácí Wi-Fi (od 1.1.0, až 3 uložené
+  sítě, mDNS `ldfu-xxxx.local`): stránka je pak dostupná i přes tu síť
+  (s heslem Wi-Fi updateru) a firmware stáhne rovnou z tools.meshcore.cz. Viz níže.
 - Grafický displej (OLED 128×64):
   - po startu na 2 s logo LDFU s verzí (stisk PRG ho přeskočí);
   - stavový řádek: Bluetooth (inverzně = spojeno), USB (minutu po posledním
@@ -105,6 +140,206 @@ pio device monitor               # konzole (115200)
   i Bluetooth zároveň.
 - `ble forget` smaže všechna spárovaná zařízení.
 
+## Wi-Fi a webová stránka v updateru (od 1.1.0)
+
+Ovládání z jakéhokoli telefonu, tabletu nebo počítače s prohlížečem (Android,
+iPhone/iPad, Windows, macOS, Linux), bez instalace a bez internetu, tedy i
+v terénu. Funguje i tam, kde chybí Web Serial a Web Bluetooth (iPhone, iPad,
+Safari, Firefox).
+
+- Updater otevře Wi-Fi síť `LDFU-XXXX` (stejné jméno jako Bluetooth, WPA2,
+  kanál 6, nejvýš 4 zařízení). Stránka je na **`http://192.168.111.1`**
+  (jakákoli jiná adresa na ni přesměruje).
+- Stránka je součástí firmwaru updateru (`web/index.html`, při buildu ji
+  `tools/embed_web.py` zabalí gzipem do `src/web_page.h`). Nahoře má záložky
+  (adresa si záložku pamatuje: `#update`, `#firmware`, `#settings`, `#info`):
+  - **Aktualizace:** repeatery v dosahu, aktualizace firmwaru nebo bootloaderu
+    ze slotu s tokenem (stejné kontroly a upozornění jako
+    tools.meshcore.cz/ldfu), průběh a přerušení. Když v updateru chybí firmware
+    pro desku repeateru, karta odkáže do záložky Firmwary. Pod repeatery
+    **Příkaz pro repeater** (od 1.1.0): stránka vytvoří náhodný token
+    a příkaz `start ldfu ota <MHz> <token>` (frekvence podle updateru)
+    s tlačítkem Kopírovat. Když se odpověď repeateru ztratí, token už správce
+    má; po zkopírování se 30 minut sám vyplňuje u repeaterů, které token
+    vyžadují. Vyžaduje firmware repeateru v1.19.0.04 a novější (starší
+    odpoví `ERR: bad frequency`).
+  - **Firmwary:** uložené firmwary (smazání, volné místo) a návod, jak firmware
+    do updateru dostat: odpojit se od Wi-Fi updateru, otevřít
+    tools.meshcore.cz/ldfu, připojit updater přes Bluetooth nebo USB a firmware
+    tam uložit; pak zpět na Wi-Fi updateru. Přes vlastní síť `LDFU-XXXX`
+    stránka nic z internetu nestahuje; přes hotspot nebo domácí Wi-Fi
+    stáhne firmware rovnou z tools.meshcore.cz (viz níže). Pro pokročilé nahrání .zip ze zařízení (DFU zip firmwaru nebo
+    radio zip bootloaderu LDFU, stažený na tools.meshcore.cz/ldfu; stránka zip
+    rozbalí a nahraje `put` / `w` / `end`).
+  - **Nastavení:** frekvence a výkon, Wi-Fi (režim, heslo), Bluetooth (PIN na
+    XIAO, zapomenout spárovaná zařízení), vypnutí updateru.
+  - **Info:** verze, deska, rádio, baterie, místo pro firmwary, Wi-Fi, záznam
+    komunikace.
+- Stránka posílá stejné příkazy jako USB a Bluetooth přes WebSocket `/ws`
+  (jeden příkaz na zprávu) a dostává stejné JSON řádky.
+- Updater v DHCP nenabízí bránu a nemá DNS server: zařízení
+  dostane jen adresu v síti 192.168.111.0/24. Telefon může ukázat „bez
+  připojení k internetu“, to je v pořádku.
+  - Android: dotaz „Síť nemá přístup k internetu, zachovat připojení?“ je
+    potřeba potvrdit, jinak prohlížeč na 192.168.111.1 nevidí. Internet pak
+    v prohlížeči nejde (prohlížeč na Androidu používá jen jednu síť), stránka
+    updateru ho ale nepotřebuje.
+  - iPhone a počítač mívají vedle stránky updateru i internet (mobilní data,
+    kabel nebo jiná síť).
+- **Heslo:**
+  - Heltec V4 a V3 (s displejem): náhodné, 10 znaků (malá písmena a číslice
+    bez l, o, 0, 1), vytvoří se jednou a zůstane; displej ho ukazuje i s QR
+    kódem pro připojení (menu → Připojit telefon).
+  - XIAO (bez displeje): výchozí **`1234567890`**. Doporučujeme ho změnit na
+    stránce updateru (Nastavení → Vlastní heslo); dokud platí výchozí, stránka
+    na to upozorňuje.
+  - Příkazy: `wifi pass <heslo>` vlastní heslo, `wifi pass new` nové náhodné,
+    `wifi pass default` zpět na výchozí (s displejem nové náhodné). `wifi`
+    heslo vypíše. Po změně se všechna zařízení odpojí.
+- **Kdy je Wi-Fi zapnutá** (`wifi mode`, zůstane po restartu):
+
+  | Režim | Po startu |
+  |---|---|
+  | `auto` (výchozí) | zapnutá 15 minut, pak se vypne |
+  | `on` | zapnutá pořád |
+  | `off` | vypnutá |
+
+  V menu na displeji (Wi-Fi: ZAP, Připojit telefon), na XIAO bez displeje
+  podržením tlačítka 2 s, nebo příkazem `wifi on` se zapne v každém režimu.
+  Mimo režim `on` se vypne po 15 minutách bez připojeného zařízení a bez
+  otevřené stránky; připojené zařízení nebo otevřená stránka ji drží zapnutou
+  a během aktualizace se nevypne.
+- Ve stavovém řádku displeje ikona Wi-Fi (inverzně = připojené zařízení).
+
+## Hotspot nebo domácí Wi-Fi (od 1.1.0)
+
+Updater se může vedle své sítě `LDFU-XXXX` připojit i k jiné Wi-Fi: k hotspotu
+telefonu nebo k domácí síti. Telefon (nebo počítač) v té síti má zároveň
+internet i stránku updateru, takže firmware a bootloader stáhne rovnou
+z tools.meshcore.cz a uloží do updateru, bez přepojování sítí a bez
+Bluetooth.
+
+- **Nastavení → Wi-Fi sítě** na stránce updateru: Hledat sítě, vybrat (nebo
+  napsat název), heslo, Uložit a připojit. Až **3 sítě**, updater se připojí
+  k první dostupné (zkouší je postupně, každou asi 15 s; když žádná nejde,
+  zkusí to znovu za minutu, ne však, když je někdo připojený přímo k Wi-Fi
+  updateru). Podporované jsou otevřené sítě a WPA/WPA2 s heslem (WPA3
+  zatím neověřené), firemní (802.1X, např. eduroam) ne.
+- **Adresa stránky** v té síti: IP adresa, kterou updater dostal (displej:
+  menu → **Wi-Fi sit**, i s QR kódem; stránka: Nastavení a Info), nebo
+  **`http://ldfu-xxxx.local`** (mDNS, `xxxx` = konec jména `LDFU-XXXX` malými
+  písmeny; funguje na iPhonu, Macu, Windows 10/11 a Linuxu, Android ho
+  v prohlížeči často nenajde – tam použijte IP adresu).
+- **Heslo:** přes jinou síť než `LDFU-XXXX` stránka nejdřív chce **heslo
+  Wi-Fi updateru** (to z displeje, na XIAO výchozí nebo vlastní). Prohlížeč si
+  ho pamatuje. Přes vlastní síť updateru heslo nechce (kdo je v ní, heslo zná).
+  Bez hesla updater stránce neposílá nic a nepřijme od ní žádný příkaz;
+  WebSocket přijme jen stránku updateru (kontrola `Origin`).
+- **Firmwary:** přes jinou síť záložka nabízí výběr desky (8 dlaždic; desky
+  repeaterů v dosahu nahoře se štítkem „v dosahu“, „✓ FW uložen“; poslední
+  volba se pamatuje, jinak deska jediného repeateru v dosahu) a pro ni
+  **Stáhnout firmware do updateru** (MeshCore Czech s LDFU; T114 s displejem
+  i bez) a **Stáhnout bootloader do updateru** (radio zip LDFU) z
+  tools.meshcore.cz: stránka soubor stáhne, zkontroluje velikost a SHA-256,
+  rozbalí a uloží do updateru. Karta repeateru bez
+  firmwaru nabídne „Stáhnout z tools“. Přes vlastní síť updateru zůstává
+  návod (tools.meshcore.cz/ldfu přes Bluetooth nebo USB) a nahrání .zip.
+- Vlastní síť updateru zůstává zapnutá, ale přesune se na kanál připojené sítě
+  (ESP32 má jedno rádio); zařízení na ní se při připojení na chvíli odpojí.
+- Aby updater zůstal v síti trvale, nastavte **Wi-Fi po startu na „vždy
+  zapnutá“** (`wifi mode on`); v režimu `auto` se Wi-Fi vypne po 15 minutách
+  bez zařízení a bez otevřené stránky.
+- Hesla uložených sítí zůstávají v updateru (NVS), nikam se neposílají
+  (`wifi_sta` ukazuje jen názvy).
+
+## Obrazovky displeje (Heltec V4)
+
+Snímky vykreslil přímo kód displeje updateru 1.1.0 (`src/display.cpp`), pixel po
+pixelu jako na OLED 128×64; repeatery, heslo a adresy jsou ukázkové. Text na
+displeji je česky bez diakritiky (vestavěné písmo). Heltec V3 ukazuje totéž,
+XIAO displej nemá (volitelný OLED na D4/D5 ano).
+
+- **Stavový řádek:** Bluetooth (inverzně = spojeno), USB (minutu po příkazu),
+  frekvence, výkon, Wi-Fi (inverzně = připojené zařízení), počet uložených
+  firmwarů.
+- **Repeatery:** deska, síla signálu, dBm, před kolika sekundami byl slyšet
+  a značka: klíč = vyžaduje token, kruhová šipka = přerušený přenos jde
+  obnovit, přeškrtnutý kruh = repeater nemá platný firmware, trojúhelník =
+  YomaMesh (upozornění na Cold Boot).
+- **Aktualizace:** deska a ID repeateru, firmware (prvních 21 znaků názvu),
+  procenta, rychlost a zbývající čas, fáze, signál oběma směry (↓ repeater
+  slyšený updaterem, ↑ updater slyšený repeaterem). Výsledek zůstane minutu
+  nebo do stisku.
+
+| Po startu (2 s, stisk PRG přeskočí) | Repeatery v dosahu |
+|---|---|
+| ![Po startu (2 s, stisk PRG přeskočí)](docs/display/01-start.png) | ![Repeatery v dosahu](docs/display/02-repeaters.png) |
+
+| 1/3 Mazání paměti repeateru | 2/3 Přenos dat |
+|---|---|
+| ![1/3 Mazání paměti repeateru](docs/display/03-erase.png) | ![2/3 Přenos dat](docs/display/04-transfer.png) |
+
+| 3/3 Kontrola obrazu | Hotovo |
+|---|---|
+| ![3/3 Kontrola obrazu](docs/display/05-check.png) | ![Hotovo](docs/display/06-done.png) |
+
+| Menu | Menu posunuté dolů |
+|---|---|
+| ![Menu](docs/display/07-menu.png) | ![Menu posunuté dolů](docs/display/08-menu-scrolled.png) |
+
+| Baterie a info | Připojit telefon 1/2: Wi-Fi updateru |
+|---|---|
+| ![Baterie a info](docs/display/09-info.png) | ![Připojit telefon 1/2: Wi-Fi updateru](docs/display/10-phone-wifi.png) |
+
+| Připojit telefon 2/2: stránka | Wi-Fi síť (hotspot, domácí Wi-Fi) |
+|---|---|
+| ![Připojit telefon 2/2: stránka](docs/display/11-phone-page.png) | ![Wi-Fi síť (hotspot, domácí Wi-Fi)](docs/display/12-network.png) |
+
+| Párování Bluetooth | Aktualizace updateru bez USB |
+|---|---|
+| ![Párování Bluetooth](docs/display/13-bluetooth-pin.png) | ![Aktualizace updateru bez USB](docs/display/14-updater-update.png) |
+
+## Menu na displeji, baterie a vypnutí (od 1.1.0)
+
+Ovládá se jedním tlačítkem (PRG; XIAO s připojeným OLED tlačítkem sady Wio):
+
+| Kde | Krátký stisk | Podržet 1 s |
+|---|---|---|
+| zhasnutý displej | rozsvítí | rozsvítí |
+| klidová obrazovka | otevře menu | otevře menu |
+| menu | další položka (dokola) | vybrat |
+| otázka (vypnout, zapomenout) | zpět do menu | potvrdit |
+| QR kódy | druhý / první QR kód | zavřít |
+
+Menu se zavře po 20 s bez stisku (QR kódy po 2 minutách), během aktualizace
+repeateru se neotevře. V záhlaví napětí baterie. Položky:
+
+1. **Wi-Fi: ZAP / VYP** (se zbývajícími minutami) – zapne nebo vypne Wi-Fi.
+2. **Připojit telefon** – zapne Wi-Fi a ukáže dva QR kódy: 1/2 připojení
+   k síti (název a heslo i textem), 2/2 otevření stránky
+   `http://192.168.111.1` (adresa i textem).
+3. **Sit: <název> / pripojuji / nepripojeno / zadna** – připojení
+   k hotspotu nebo domácí Wi-Fi: název, signál, QR kód a adresa stránky
+   v té síti; bez připojení stav a jméno `ldfu-xxxx.local`.
+4. **Po startu: auto / vzdy / vyp** – režim Wi-Fi (`wifi mode`).
+5. **Výkon: 22 / 14 / 5 dBm** – výkon SX1262 dokola (`power`).
+6. **Baterie a info** – napětí a procenta, verze, deska, Bluetooth, Wi-Fi,
+   firmwary a volné místo.
+7. **BT: zapomenout** – po potvrzení smaže spárovaná zařízení (`ble forget`).
+8. **Vypnout (uspat)** – po potvrzení vypnutí.
+9. **Zpět**.
+
+Bez displeje (XIAO) menu není: podržení tlačítka 2 s zapne nebo vypne Wi-Fi.
+
+**Baterie** (Heltec V4 a V3, jako v MeshCore): dělič na GPIO1, měření zapíná
+GPIO37 (u V3 se polarita pozná při startu), násobič 5,42. XIAO baterii neměří.
+
+**Vypnutí** (menu, příkaz `off`, tlačítko na stránce): updater vypne Wi-Fi,
+uspí SX1262, vypne front end (V4), LED a displej (Vext) a přejde do deep
+sleep bez probuzení. **Znovu ho zapne tlačítko RST**; uložené firmwary
+i nastavení zůstanou. Při **slabé baterii** (pod 3,30 V stabilně 30 s) se
+vypne sám, na displeji „Slaba baterie“.
+
 ## Příkazy (USB serial, 115200, jeden na řádek)
 
 Odpovědi a události jsou JSON, jeden objekt na řádek, typ v poli `ev`.
@@ -128,16 +363,48 @@ Odpovědi a události jsou JSON, jeden objekt na řádek, typ v poli `ev`.
 | `abort` | přerušit běžící aktualizaci | `done` |
 | `ble` / `ble forget` | stav Bluetooth / smazat spárovaná zařízení | `ble` |
 | `ble pin <6 číslic>` | pevný PIN pro párování (jen desky bez displeje, XIAO) | `ble` |
+| `wifi` | stav Wi-Fi | `wifi` |
+| `wifi on\|off` | zapnout (vypne se po 15 min bez zařízení) / vypnout | `wifi` |
+| `wifi mode auto\|on\|off` | Wi-Fi po startu: 15 minut / vždy / vypnutá | `wifi` |
+| `wifi pass <heslo>` / `new` / `default` | vlastní heslo (8–63 znaků bez mezer, uvozovek a `\`) / nové náhodné / výchozí (XIAO `1234567890`) | `wifi` |
+| `wifi scan` | hledat sítě v okolí | `wifi_scan` `running`, `wifi_net`…, `wifi_scan` `done` |
+| `wifi net` | uložené sítě a připojení | `wifi_sta` |
+| `wifi net add <název> [heslo]` | uložit síť a připojit se (max. 3; mezera jako `%20`, `%` jako `%25`; bez hesla otevřená síť; stejný název = nové heslo) | `wifi_sta` |
+| `wifi net rm <1-3>` | zapomenout uloženou síť | `wifi_sta` |
+| `off` | vypnout (deep sleep), znovu zapne tlačítko RST | `off` |
+| `put ota <size> [název]` | aktualizace updateru: jeho `…-app.bin`, pak `w` a `end`; po kontrole restart do nové verze | `put`, `w`…, `end` (`kind` `ota`), `ota` |
+| `time <unix>` | aktuální čas (pro historii) | `time` |
+| `history` / `history clear` | historie aktualizací (nejnovější první) / smazat | `hist`…, `hist_end` |
 
 Událost `info`: mj. `ver`, `board` (`heltec_v4`, `heltec_v3`, `xiao_s3_wio`),
 `fem` (`GC1109`, `KCT8103L`, `none`), `pin` (pevný PIN, nebo `display`).
 Událost `ble`: `name`, `connected`, `bonds`, `pin`.
+Událost `wifi`: `on`, `mode`, `ssid`, `pass`, `ip`, `stations` (zařízení
+v síti), `clients` (otevřené stránky), `off_in` (sekund do vypnutí, 0 = nevypne
+se), `has_default` (deska má výchozí heslo, tj. bez displeje), `default` (heslo
+je pořád výchozí); hned za ní přijde `wifi_sta`. Událost `wifi_sta`:
+`state` (`off` Wi-Fi vypnutá, `none` žádná uložená síť, `connecting`, `up`,
+`failed` žádná nejde, další pokus za minutu), `ssid`, `ip`, `rssi`, `host`
+(`ldfu-xxxx.local`), `max`, `nets` (`ssid`, `fail`: `notfound`, `auth`,
+`other` nebo prázdné). `wifi_net`: `ssid`, `rssi`, `ch`, `open`, `ent`
+(firemní síť). Přes WebSocket z jiné sítě než `LDFU-XXXX` musí stránka
+nejdřív poslat `auth <heslo Wi-Fi updateru>` (odpověď `auth`: `ok`, `own` =
+přes vlastní síť updateru; bez něj na každý příkaz `{"ev":"auth","need":true}`).
+`info` má navíc `wifi` (`on`, `mode`) a `battery` (`mv`, `pct`; 0 a -1 =
+neměří se nebo není připojená). Událost `off`: `reason` (`menu`, `command`,
+`battery`), `battery_mv` – updater se právě vypíná.
+`info` má od 1.1.0 i `ota` a `hist` (`true`: updater umí aktualizaci bez USB
+a historii) a `time` (Unix čas, 0 = neznámý). Událost `ota`: `state`
+`restart`. Událost `hist` (a `hist_add` po každé aktualizaci): `t` (Unix,
+0 = neznámý), `id`, `board`, `name`, `type` (`app`, `bl`), `size`, `ok`,
+`msg`, `secs`, `rssi`, `rrssi`; `hist_end`: `count`, `time`.
 
 Událost `fw`: `slot`, `size`, `crc`, `dat` (délka init paketu), `name`,
 `type` (`app` aplikace, `bl` bootloader).
 `fw_end`: `count`, `slots`, `free` (volné bajty v LittleFS).
 
-Události bez příkazu: `hello` (start, `ver`, `board`), `beacon` (slyšený repeater),
+Události bez příkazu: `hello` (start, `ver`, `board`), `beacon` (slyšený repeater;
+`proto` = verze protokolu jeho bootloaderu, 1 nebo 2),
 `progress` (fáze `start`, `erase`, `data`, `finish`), `done` (`ok`, `msg`),
 `pin` (PIN pro párování Bluetooth), `ble` (`state`: `pairing`, `paired`,
 `pairing failed`, `disconnected`), `error` (`msg`).
@@ -148,7 +415,8 @@ MIT. Používá [RadioLib](https://github.com/jgromes/RadioLib) (MIT),
 [NimBLE-Arduino](https://github.com/h2zero/NimBLE-Arduino) (Apache-2.0)
 a [Adafruit SSD1306](https://github.com/adafruit/Adafruit_SSD1306) + GFX (BSD).
 Zapojení rádia, front endu a displeje podle variant `heltec_v4`, `heltec_v3`
-a `xiao_s3_wio` v MeshCore.
+a `xiao_s3_wio` v MeshCore. Wi-Fi, webový server a QR kód z ESP-IDF
+(Arduino-ESP32, Apache-2.0).
 
 ---
 
@@ -169,3 +437,128 @@ firmwares), the repeaters heard (board, signal bars, age, marks), the passkey,
 the update progress (percent, rate, time left, phase, signal both ways) and the
 result. Build with `pio run` (all boards), upload with
 `pio run -e <board> -t upload`.
+
+With LDFU bootloader 1.1.0 and newer the updater speaks protocol version 2:
+the token never goes on the air, START proves it with HMAC-SHA256 and a
+random number from the beacon and carries the SHA-256 of the image, which the
+repeater checks before it starts it. With bootloader 1.0.x it speaks
+version 1 (the token in clear in START); the beacon tells which.
+
+Since 1.1.0 the updater also opens the Wi-Fi network `LDFU-XXXX` (WPA2) with
+its own web page at `http://192.168.111.1` (built into the firmware from
+`web/index.html`): control from any phone, tablet or computer with a browser,
+nothing to install, no internet needed (also where Web Serial and Web
+Bluetooth are missing, e.g. iPhone). Tabs: Update (repeaters in range,
+updates from a slot with a token, progress; a repeater with no firmware for
+its board in the updater points to the Firmware tab; since 1.1.0 a
+"Command for the repeater" card makes a random token and the command
+`start ldfu ota <MHz> <token>` to copy, so a lost answer from the repeater
+does not matter: repeater firmware v1.19.0.04 and newer), Firmware (stored
+firmwares and how to store more: leave the updater's Wi-Fi, open
+tools.meshcore.cz/ldfu, connect the updater over Bluetooth or USB and store the
+firmware there; over its own network `LDFU-XXXX` the page downloads nothing, over a
+hotspot or home Wi-Fi it downloads firmware from tools.meshcore.cz; advanced: a .zip from the
+device, downloaded at tools.meshcore.cz/ldfu), Settings (radio, Wi-Fi, Bluetooth, power off), Info (versions,
+battery, log). The page uses the same commands over the WebSocket `/ws`
+(`put` / `w` / `end` to store firmware). No gateway in DHCP and no DNS
+server: a device gets only an address on 192.168.111.0/24. On Android confirm
+"keep the connection" to the network with no internet, else the browser cannot
+reach 192.168.111.1; the browser then has no internet there, the page does not
+need it. An iPhone or a computer usually keeps its internet alongside. The
+password is random on the Heltecs (10 characters, made once; shown with a QR
+code on the display) and `1234567890` on the XIAO (no display) until you set
+your own on the page or with `wifi pass`; `wifi pass default` goes back, `wifi`
+shows it. Mode `wifi mode auto|on|off`: on for 15 minutes after the start
+(default), always, or off; the display menu, holding the button for 2 s on
+boards without a display, or `wifi on` turns it on in any mode, and outside
+mode `on` it turns off after 15 minutes with no device on the network and no
+page open.
+
+The updater can also join a phone's hotspot or home Wi-Fi (up to
+3 saved networks; Settings > Wi-Fi networks on the page, `wifi scan`,
+`wifi net add <name> [password]` with `%20` for a space, `wifi net rm <n>`)
+while its own network stays up (on that network's channel). A phone or
+computer there has the internet and the updater's page at the same time: open
+it at the address on the display (menu > Wi-Fi sit, with a QR code) or at
+`http://ldfu-xxxx.local` (mDNS; Android browsers often do not resolve it, use
+the IP address). Through another network the page first asks for the
+updater's Wi-Fi password (`auth <password>` over the WebSocket; nothing is
+sent to it or accepted from it before; only the updater's own page may open
+the WebSocket, `Origin` check); through the updater's own network it does not.
+The Firmware tab then offers a board picker (boards of repeaters in range
+first) and, for the board chosen, Download firmware / Download bootloader to
+the updater from tools.meshcore.cz (download, size and SHA-256 check, unpack,
+store). Set Wi-Fi after the start to always on (`wifi mode on`)
+to keep the updater on the network. Event `wifi_sta`: `state`
+(`off`, `none`, `connecting`, `up`, `failed`), `ssid`, `ip`, `rssi`, `host`,
+`max`, `nets` (`ssid`, `fail`); saved passwords are never sent.
+
+Updater update without USB (1.1.0+): the updater's page (Settings > Updater
+update) or tools.meshcore.cz/ldfu over Bluetooth / USB uploads the
+`-app.bin` straight into the updater (`put ota <size>`, `w`, `end`). It goes
+into the second application partition; after the CRC32, the ESP-IDF image
+check and the board mark (another board's file or a `merged.bin` is refused)
+the updater restarts into it. Stored firmwares, history and settings stay; a
+broken upload leaves the old version running. Writing the `-app.bin` with
+esptool at 0x10000 afterwards also needs 8 KiB of `0xFF` at 0xE000 (otadata).
+Update history (1.1.0+): the last 30 repeater updates (`history`, `hist`
+events: time, repeater, firmware, result, duration, signal); the pages send
+the time (`time <unix>`), on a joined network NTP sets it too.
+
+Display menu (one button: short press = next item, held 1 s = choose): Wi-Fi
+on/off, connect a phone (QR to join the network, then QR to open the page),
+another network (hotspot, home Wi-Fi: name, address, QR of the page there),
+Wi-Fi after the start, power 22/14/5 dBm, battery and info, forget Bluetooth
+devices, power off. Battery voltage on the Heltec V4 and V3 (GPIO1, GPIO37
+switches the divider, x5.42). Power off (menu, `off`, the page): deep sleep
+with Wi-Fi, radio, front end and display off; the RST button starts it again.
+Below 3.30 V for 30 s it powers off by itself.
+
+## Display screens (Heltec V4)
+
+Drawn by the updater's own display code of 1.1.0 (`src/display.cpp`), pixel by
+pixel as on the 128×64 OLED; the repeaters, password and addresses are examples.
+The display text is Czech without diacritics (the built-in font). The Heltec V3
+shows the same; the XIAO has no display (an optional OLED on D4/D5 works).
+
+- **Status line:** Bluetooth (inverted = connected), USB (a minute after a
+  command), frequency, power, Wi-Fi (inverted = a device is connected), stored
+  firmwares.
+- **Repeaters:** board, signal bars, dBm, seconds since heard and a mark: key =
+  token required, round arrow = an interrupted transfer can be resumed, crossed
+  circle = no valid firmware on the repeater, triangle = YomaMesh (Cold Boot
+  warning).
+- **Update** (*Mazani* = erasing, *Prenos dat* = data transfer, *Kontrola
+  obrazu* = image check, *zbyva* = time left, *HOTOVO* = done): board and ID of
+  the repeater, firmware (first 21 characters of its name), percent, rate and
+  time left, phase, signal both ways (↓ the repeater as the updater hears it,
+  ↑ the updater as the repeater hears it). The result stays for a minute or
+  until a press.
+
+| After the start (2 s, PRG skips it) | Repeaters in range |
+|---|---|
+| ![After the start (2 s, PRG skips it)](docs/display/01-start.png) | ![Repeaters in range](docs/display/02-repeaters.png) |
+
+| 1/3 Repeater erasing its memory | 2/3 Data transfer |
+|---|---|
+| ![1/3 Repeater erasing its memory](docs/display/03-erase.png) | ![2/3 Data transfer](docs/display/04-transfer.png) |
+
+| 3/3 Image check | Done |
+|---|---|
+| ![3/3 Image check](docs/display/05-check.png) | ![Done](docs/display/06-done.png) |
+
+| Menu | Menu scrolled down |
+|---|---|
+| ![Menu](docs/display/07-menu.png) | ![Menu scrolled down](docs/display/08-menu-scrolled.png) |
+
+| Battery and info | Connect a phone 1/2: the updater's Wi-Fi |
+|---|---|
+| ![Battery and info](docs/display/09-info.png) | ![Connect a phone 1/2: the updater's Wi-Fi](docs/display/10-phone-wifi.png) |
+
+| Connect a phone 2/2: the page | Wi-Fi network (hotspot, home Wi-Fi) |
+|---|---|
+| ![Connect a phone 2/2: the page](docs/display/11-phone-page.png) | ![Wi-Fi network (hotspot, home Wi-Fi)](docs/display/12-network.png) |
+
+| Bluetooth pairing | Updater update without USB |
+|---|---|
+| ![Bluetooth pairing](docs/display/13-bluetooth-pin.png) | ![Updater update without USB](docs/display/14-updater-update.png) |

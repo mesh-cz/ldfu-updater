@@ -22,4 +22,8 @@ namespace radio
   float       rssi_now();
 
   const char *fem_name();   // "GC1109", "KCT8103L" or "none"
+
+  // Before deep sleep: SX1262 in sleep, front end and LED off, the pins held
+  // in that state through the sleep (a reset releases them).
+  void        shutdown();
 }

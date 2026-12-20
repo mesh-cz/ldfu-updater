@@ -3,8 +3,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// One JSON object per line on the USB serial port and the Bluetooth link
-// (the web page parses them).
+// One JSON object per line on the USB serial port, the Bluetooth link and the
+// pages connected over Wi-Fi (the web pages parse them).
 void     emit(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
 void     emit_error(const char *msg);
 

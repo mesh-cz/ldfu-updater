@@ -1,0 +1,1542 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>LDFU updater</title>
+<!-- The LDFU updater's own page, served by the updater over its Wi-Fi network.
+     Same commands and events as USB and Bluetooth (updater/README.md), over the
+     WebSocket /ws: one command line per message, the answers as JSON lines (in
+     binary messages; a line may span two). tools/embed_web.py packs it.
+     Tabs: Update (#update), Firmware (#firmware), Settings (#settings), Info (#info).
+     Firmware comes into the updater from a .zip on the device (downloaded from
+     tools.meshcore.cz beforehand) or from tools.meshcore.cz/ldfu over USB or
+     Bluetooth: a phone on the updater's network usually has no internet.
+     When the updater is on another network too (a phone's hotspot, home Wi-Fi;
+     Settings > Wi-Fi networks) and the page is opened there, the page asks for
+     the updater's Wi-Fi password and offers firmware from tools.meshcore.cz
+     (that network has the internet; the page checks size and SHA-256): choose the
+     board, then download its firmware or LDFU bootloader. -->
+<style>
+:root{--bg:#f4f5f7;--card:#fff;--fg:#1c1f24;--mut:#6b7280;--line:#e2e5ea;--acc:#0b6bcb;--ok:#15803d;--bad:#b91c1c;--warn:#b45309;--chip:#eef1f5}
+@media (prefers-color-scheme:dark){:root{--bg:#111418;--card:#1b1f25;--fg:#e8eaee;--mut:#9aa3af;--line:#2c323a;--acc:#4ea1f3;--ok:#4ade80;--bad:#f87171;--warn:#fbbf24;--chip:#262c34}}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;font:16px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--fg);padding:0 0 40px}
+.top{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line);padding-top:env(safe-area-inset-top)}
+header{display:flex;align-items:center;gap:10px;padding:10px 14px 4px;max-width:720px;margin:0 auto}
+header h1{font-size:18px;margin:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header small{color:var(--mut);font-weight:400}
+#bat{font-size:14px;color:var(--mut);white-space:nowrap}
+#bat.low{color:var(--bad)}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--bad);display:inline-block;flex:none}
+.dot.on{background:var(--ok)}
+nav{display:flex;max-width:720px;margin:0 auto}
+nav button{flex:1;background:none;color:var(--mut);border-radius:0;padding:6px 2px 7px;font-size:12px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:1px;border-bottom:3px solid transparent;position:relative}
+nav button[aria-selected=true]{color:var(--acc);border-bottom-color:var(--acc)}
+nav svg{width:22px;height:22px}
+nav b{position:absolute;top:2px;left:calc(50% + 8px);background:var(--acc);color:#fff;border-radius:999px;font-size:11px;line-height:16px;min-width:16px;padding:0 4px}
+nav b:empty{display:none}
+#up{max-width:720px;margin:0 auto;padding:4px 14px 8px;font-size:14px}
+#up .row{align-items:center;flex-wrap:nowrap}
+#up .row>span{flex:1;min-width:0;word-break:break-all}
+#up .row>button{flex:none;min-width:0}
+#up.ok #upText{color:var(--ok)} #up.bad #upText{color:var(--bad)}
+main{max-width:720px;margin:0 auto;padding:0 10px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;margin:12px 0;padding:12px}
+h2{font-size:16px;margin:0 0 8px;display:flex;align-items:center;gap:8px}
+h2 .sp{flex:1}
+h3{font-size:15px;margin:12px 0 4px}
+.mut{color:var(--mut);font-size:14px}
+.rep{border:1px solid var(--line);border-radius:10px;padding:10px;margin:8px 0}
+.rep.sel{border-color:var(--acc)}
+.rep .top2{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;cursor:pointer}
+.rep .name{font-weight:600}
+.rep .id{font-family:ui-monospace,Menlo,monospace;color:var(--mut);font-size:14px}
+.rep .sig{margin-left:auto;font-size:14px;white-space:nowrap}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{background:var(--chip);border-radius:999px;padding:1px 8px;font-size:13px;white-space:nowrap}
+.chip.warn{color:var(--warn)} .chip.bad{color:var(--bad)} .chip.ok{color:var(--ok)}
+.old{opacity:.55}
+label{display:block;font-size:14px;color:var(--mut);margin:8px 0 3px}
+input,select,button{font:inherit;color:inherit}
+input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+input.mono{font-family:ui-monospace,Menlo,monospace;letter-spacing:.5px;text-transform:uppercase}
+button,.btn{border:0;border-radius:8px;padding:10px 14px;background:var(--acc);color:#fff;font-weight:600;cursor:pointer;display:inline-block;font-size:16px}
+button.sec{background:var(--chip);color:var(--fg);font-weight:500}
+button.small{padding:5px 10px;font-size:14px}
+button.danger{background:var(--bad)}
+button:disabled{opacity:.45;cursor:default}
+.btn.off{opacity:.45;pointer-events:none}
+.row{display:flex;gap:8px;align-items:end;flex-wrap:wrap}
+.row>*{flex:1;min-width:120px}
+.actions{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center}
+.bar{height:10px;background:var(--chip);border-radius:6px;overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+.big{font-size:28px;font-weight:700}
+.res{font-weight:700} .res.ok{color:var(--ok)} .res.bad{color:var(--bad)}
+.fw{display:flex;gap:8px;align-items:center;padding:7px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.fw:first-child{border-top:0}
+.fw .n{flex:1;min-width:60%;word-break:break-all;font-size:14px}
+.fw .n small{display:block;color:var(--mut)}
+#log{font:12px/1.35 ui-monospace,Menlo,monospace;max-height:50vh;overflow:auto;white-space:pre-wrap;margin:6px 0 0}
+#log .bad{color:var(--bad)} #log .ok{color:var(--ok)}
+.msg{padding:8px 10px;border-radius:8px;background:var(--chip);margin:8px 0;font-size:14px;white-space:pre-line}
+.msg.bad{color:var(--bad)}
+.pw{font-family:ui-monospace,Menlo,monospace;font-size:18px;letter-spacing:1px}
+.hist>div{padding:8px 0;border-top:1px solid var(--line,#8883);font-size:14px}
+.hist>div:first-child{border-top:0}
+.hist .ok{color:var(--ok)} .hist .bad{color:var(--bad)}
+#lang{background:none;color:var(--acc);padding:4px 6px;font-weight:600}
+dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0;font-size:15px}
+dt{color:var(--mut)} dd{margin:0;word-break:break-all}
+a{color:var(--acc)}
+ol.src{padding-left:22px;margin:4px 0;font-size:15px}
+ol.src li{margin:5px 0}
+.btn.sec{background:var(--chip);color:var(--fg);font-weight:500}
+.fw .st{font-size:14px;color:var(--ok);white-space:nowrap}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0 4px}
+.tiles button{text-align:left;padding:9px 10px;font-size:15px;border:2px solid transparent;min-height:58px}
+.tiles button[aria-pressed=true]{border-color:var(--acc)}
+.tiles button small{display:block;font-size:12px;font-weight:500;color:var(--mut);margin-top:2px}
+.tiles button small.ok{color:var(--ok)} .tiles button small.warn{color:var(--warn)}
+#toolsPanel h3{margin-top:14px}
+.nets{display:flex;flex-direction:column;gap:6px;margin:6px 0}
+.nets button{text-align:left;display:flex;gap:8px;align-items:center}
+.nets button span{flex:1;word-break:break-all}
+.nets button small{color:var(--mut);white-space:nowrap}
+.cmdl{font:15px/1.4 ui-monospace,Menlo,monospace;padding:9px 10px;margin-top:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);user-select:all;-webkit-user-select:all;word-break:break-all}
+.cmdl.bad{color:var(--bad);font-family:inherit;user-select:text;-webkit-user-select:text}
+</style>
+</head>
+<body>
+<div class="top">
+  <header>
+    <span class="dot" id="dot"></span>
+    <h1>LDFU updater <small id="ver"></small></h1>
+    <span id="bat"></span>
+    <button id="lang" class="small">EN</button>
+  </header>
+  <nav id="tabs" role="tablist">
+    <button data-tab="update" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="10" r="1.6"/><path d="M12 12v9M8.6 6.6a4.8 4.8 0 0 0 0 6.8M15.4 6.6a4.8 4.8 0 0 1 0 6.8M5.6 3.6a9 9 0 0 0 0 12.8M18.4 3.6a9 9 0 0 1 0 12.8"/></svg><span data-t="tUpdate"></span><b id="bUpdate"></b></button>
+    <button data-tab="firmware" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 3v3M14.5 3v3M9.5 18v3M14.5 18v3M3 9.5h3M3 14.5h3M18 9.5h3M18 14.5h3"/></svg><span data-t="tFirmware"></span><b id="bFirmware"></b></button>
+    <button data-tab="settings" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-t="tSettings"></span></button>
+    <button data-tab="info" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg><span data-t="tInfo"></span></button>
+  </nav>
+  <div id="up" hidden>
+    <div class="row"><span id="upText"></span><button class="sec small" id="upX" hidden>×</button></div>
+    <div class="bar" id="upBarBox"><i id="upBar"></i></div>
+  </div>
+</div>
+<main>
+  <div class="msg bad" id="offline" hidden></div>
+
+  <section id="login" hidden>
+    <h2 data-t="loginT"></h2>
+    <p class="mut" data-t="loginHint"></p>
+    <label for="loginPass" data-t="wpass"></label>
+    <input id="loginPass" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false" maxlength="63">
+    <p class="msg bad" id="loginBad" hidden></p>
+    <div class="actions"><button id="loginGo" data-t="loginGo"></button></div>
+  </section>
+
+  <div id="t-update">
+    <section id="job" hidden>
+      <h2 id="jobTitle"></h2>
+      <div class="mut" id="jobFw"></div>
+      <div class="row" style="align-items:baseline"><div class="big" id="jobPct">0 %</div><div class="mut" id="jobRate" style="text-align:right"></div></div>
+      <div class="bar"><i id="jobBar"></i></div>
+      <div id="jobStage"></div>
+      <div class="mut" id="jobSig"></div>
+      <div class="res" id="jobRes"></div>
+      <div class="actions"><button class="danger" id="abort"></button><button class="sec" id="jobClose" hidden></button></div>
+    </section>
+    <section>
+      <h2><span data-t="reps"></span><span class="sp"></span><button class="sec small" id="clear" data-t="clear"></button></h2>
+      <div id="reps"></div>
+    </section>
+    <section id="cmdSec">
+      <h2 data-t="cmdT"></h2>
+      <p class="mut" data-t="cmdHint"></p>
+      <label for="cmdFreq" data-t="cmdFreq"></label><input id="cmdFreq" type="text" inputmode="decimal" maxlength="8" autocomplete="off">
+      <div class="cmdl" id="cmdLine"></div>
+      <div class="actions"><button id="cmdCopy"></button><button class="sec" id="cmdNew" data-t="cmdNew"></button></div>
+      <p class="mut" id="cmdState"></p>
+      <p class="mut" data-t="cmdOld"></p>
+    </section>
+  </div>
+
+  <div id="t-firmware" hidden>
+    <section>
+      <h2 data-t="fws"></h2>
+      <div id="fws"></div>
+      <p class="mut" id="fwsFree"></p>
+    </section>
+    <section id="toolsSec" hidden>
+      <h2><span data-t="tools"></span><span class="sp"></span><button class="sec small" id="toolsReload" data-t="reload"></button></h2>
+      <p class="mut" id="toolsState"></p>
+      <div id="toolsBox" hidden>
+        <p class="mut" data-t="pickBoard"></p>
+        <div class="tiles" id="toolsTiles"></div>
+        <div id="toolsPanel"></div>
+      </div>
+    </section>
+    <section id="howSec">
+      <h2 data-t="how"></h2>
+      <ol class="src">
+        <li data-t="how1"></li>
+        <li data-t="how2"></li>
+        <li data-t="how3"></li>
+        <li data-t="how4"></li>
+      </ol>
+      <p class="mut" data-t="howNote"></p>
+      <p class="mut" data-t="howSta"></p>
+    </section>
+    <section>
+      <h2 data-t="file"></h2>
+      <p class="mut" data-t="fileHint"></p>
+      <label class="btn sec" id="fileBtn"><input type="file" id="file" accept=".zip,application/zip" hidden><span data-t="filePick"></span></label>
+    </section>
+  </div>
+
+  <div id="t-settings" hidden>
+    <section>
+      <h2 data-t="sRadio"></h2>
+      <div class="row">
+        <div><label for="freq" data-t="freq"></label><input id="freq" type="number" inputmode="decimal" step="0.001"></div>
+        <div><label for="power" data-t="power"></label><input id="power" type="number" inputmode="numeric" min="-9" max="22"></div>
+      </div>
+      <div class="actions"><button class="sec" id="saveRadio" data-t="save"></button></div>
+    </section>
+    <section>
+      <h2>Wi-Fi</h2>
+      <label for="wmode" data-t="wmode"></label>
+      <select id="wmode"><option value="auto"></option><option value="on"></option><option value="off"></option></select>
+      <p class="mut" id="wstate"></p>
+      <label data-t="wpass"></label>
+      <div class="pw" id="wpass"></div>
+      <p class="msg" id="wdef" hidden></p>
+      <label for="wown" data-t="wown"></label><input id="wown" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="63">
+      <div class="actions"><button class="sec" id="wset" data-t="wset"></button><button class="sec" id="wnew" data-t="wnew"></button><button class="sec" id="wdefault" data-t="wdefault" hidden></button></div>
+      <p class="mut" data-t="wpassHint"></p>
+    </section>
+    <section>
+      <h2 data-t="sNets"></h2>
+      <p class="mut" id="nstate"></p>
+      <div id="nsaved" class="nets"></div>
+      <h3 data-t="nAddT"></h3>
+      <div class="actions"><button class="sec small" id="nscan" data-t="nScan"></button><span class="mut" id="nscanState"></span></div>
+      <div id="nfound" class="nets"></div>
+      <label for="nssid" data-t="nSsid"></label><input id="nssid" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="32">
+      <label for="npass" data-t="nPass"></label><input id="npass" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="64">
+      <div class="actions"><button class="sec" id="nadd" data-t="nAdd"></button></div>
+      <p class="mut" data-t="netsHint"></p>
+    </section>
+    <section>
+      <h2>Bluetooth</h2>
+      <p class="mut" id="bstate"></p>
+      <div id="bpinBox" hidden>
+        <label for="bpin" data-t="bpin"></label><input id="bpin" type="text" inputmode="numeric" maxlength="6" autocomplete="off">
+        <div class="actions"><button class="sec" id="bpinSet" data-t="bpinSet"></button></div>
+      </div>
+      <div class="actions"><button class="sec" id="bforget" data-t="bforget"></button></div>
+      <p class="mut" data-t="bforgetHint"></p>
+    </section>
+    <section>
+      <h2 data-t="sOta"></h2>
+      <p class="mut" id="otaVer"></p>
+      <div id="otaTools" hidden>
+        <p id="otaToolsText"></p>
+        <div class="actions"><button class="sec" id="otaToolsGo"></button></div>
+      </div>
+      <div class="actions"><label class="btn sec" id="otaFileBtn"><input type="file" id="otaFile" accept=".bin,application/octet-stream" hidden><span data-t="otaPick"></span></label></div>
+      <p class="mut" id="otaHint"></p>
+    </section>
+    <section>
+      <h2 data-t="sOff"></h2>
+      <div class="actions"><button class="danger" id="off" data-t="off"></button></div>
+      <p class="mut" data-t="offHint"></p>
+    </section>
+  </div>
+
+  <div id="t-info" hidden>
+    <section>
+      <h2 data-t="tInfo"></h2>
+      <dl id="infoList"></dl>
+      <p class="mut"><a href="https://tools.meshcore.cz/ldfu/napoveda" target="_blank" rel="noopener" data-t="help"></a></p>
+    </section>
+    <section>
+      <h2 data-t="hTitle"></h2>
+      <div id="hist" class="hist"></div>
+      <div class="actions"><button class="sec small" id="histClear" data-t="hClear"></button></div>
+    </section>
+    <section>
+      <h2 data-t="log"></h2>
+      <div id="log"></div>
+    </section>
+  </div>
+</main>
+<script>
+"use strict";
+// ---- texts ----
+const TX = {
+  cs: {
+    tUpdate: "Aktualizace", tFirmware: "Firmwary", tSettings: "Nastavení", tInfo: "Info",
+    reps: "Repeatery v dosahu", clear: "Vymazat", fws: "Firmwary v updateru",
+    noReps: "Zatím žádný repeater. Pošlete repeateru (přihlášení jako správce) příkaz níže, nebo start ldfu ota a opište token z odpovědi.",
+    noFw: "V updateru není žádný firmware.",
+    free: (f, n, s) => `Volné místo ${kb(f)} · ${n} z ${s} míst obsazeno`,
+    how: "Jak nahrát firmware do updateru",
+    how1: "Odpojte se od Wi-Fi updateru (aby fungoval internet).",
+    how2: "Otevřete tools.meshcore.cz/ldfu (počítač nebo Android, prohlížeč Chrome nebo Edge).",
+    how3: "Připojte updater přes Bluetooth nebo USB a firmware nebo bootloader do něj uložte.",
+    how4: "Znovu se připojte k Wi-Fi updateru: firmware uvidíte výše v seznamu a v záložce Aktualizace ho vyberete u repeateru.",
+    howNote: "Firmware zůstane v updateru uložený, nahrát ho stačí jednou (třeba doma předem).",
+    howSta: "Jednodušší: v Nastavení → Wi-Fi sítě připojte updater k hotspotu telefonu nebo domácí Wi-Fi a otevřete jeho stránku přes tu síť (adresa je na displeji updateru). Firmware pak stáhnete rovnou tady z tools.meshcore.cz.",
+    tools: "Z tools.meshcore.cz", reload: "Načíst znovu",
+    toolsLoading: "Načítám seznam z tools.meshcore.cz…",
+    toolsNet: "tools.meshcore.cz není dostupný. Má síť, přes kterou je updater připojený, internet?",
+    toolsOld: "Na tools.meshcore.cz zatím není firmware s podporou LDFU.",
+    toolsFw: (v) => `Firmware MeshCore Czech ${v}`, toolsBl: (v) => `Bootloader LDFU ${v} (aktualizace rádiem)`,
+    toolsBlHint: "Jen pro repeatery se štítkem „bootloader rádiem“ (LDFU 1.0.1 nebo novější). Jinak bootloader nahrajte jednou přes USB (tools.meshcore.cz/ldfu).",
+    toolsNone: "Nic k nabídnutí.",
+    toUpd: "Do updateru", stored: "✓ v updateru", otherVer: "v updateru je jiná verze",
+    upDl: (n, p) => `Stahuji ${n} z tools… ${p} %`,
+    eNet: "stažení selhalo (bez internetu?)", eSha: "kontrolní součet SHA-256 nesedí", eSize: "nesedí velikost souboru",
+    getFw: (v) => `Stáhnout z tools (${v})`,
+    pickBoard: "Vyberte desku repeateru:", pickNone: "Vyberte desku výše.",
+    tHeard: "● v dosahu", tStored: "✓ FW uložen", tYoma: "⚠ viz upozornění",
+    dlFw: "Stáhnout firmware do updateru", dlBl: "Stáhnout bootloader do updateru",
+    vDisp: "s displejem", vNoDisp: "bez displeje",
+    toolsNoBoard: "Pro tuto desku tools.meshcore.cz nic nenabízí.",
+    yomaNote: "YomaMesh: aktualizace rádiem nemusí vyjít (Cold Boot). Před ní v CLI zadejte reboot a pak powerlog – pokračujte jen při Soft Reset.",
+    loginT: "Heslo updateru",
+    loginHint: "Stránka je otevřená přes jinou síť než Wi-Fi updateru. Zadejte heslo Wi-Fi updateru (LDFU-…): je na displeji updateru, nebo ho vidíte v Nastavení, když jste připojení přímo k jeho Wi-Fi.",
+    loginGo: "Pokračovat", loginBad: "Špatné heslo.",
+    sNets: "Wi-Fi sítě (hotspot, domácí Wi-Fi)",
+    nNone: "Žádná uložená síť.", nOff: "Wi-Fi updateru je vypnutá.",
+    nUp: (s, ip, h, r) => `Připojeno k ${s} (${r} dBm) · http://${ip} · http://${h}`,
+    nConn: (s) => `Připojuji k ${s}…`, nFailed: "Žádná uložená síť není v dosahu nebo nejde připojit. Další pokus za minutu (ne, když je někdo připojený přímo k Wi-Fi updateru).",
+    nFail: { notfound: "nenalezena", auth: "nepřipojeno – špatné heslo?", other: "nepřipojeno" }, nCur: "připojeno",
+    nAddT: "Přidat síť", nScan: "Hledat sítě", nScanning: "Hledám…", nScanNone: "Nic nenalezeno.", nScanFail: "Hledání selhalo.",
+    nEnt: "firemní (nepodporováno)",
+    nSsid: "Název sítě", nPass: "Heslo sítě (prázdné = otevřená síť)", nAdd: "Uložit a připojit", nRm: "Smazat",
+    nRmQ: (s) => `Smazat síť ${s}?`, nRmCurQ: (s) => `Smazat síť ${s}? Stránka je otevřená přes ni, spojení se ukončí.`,
+    nBadSsid: "Název sítě má 1–32 bajtů.", nBadPass: "Heslo sítě: prázdné (otevřená síť), 8–63 znaků nebo 64 hexadecimálních číslic.",
+    nFull: "Uložené jsou 3 sítě, nejdřív jednu smažte.",
+    netsHint: "Až 3 sítě; updater se připojí k první dostupné a jeho vlastní Wi-Fi zůstane zapnutá (přesune se na kanál té sítě). Stránku pak z té sítě otevřete na adrese z displeje nebo http://ldfu-….local a zadáte heslo Wi-Fi updateru. Aby updater zůstal v síti, nastavte Wi-Fi po startu na „vždy zapnutá“.",
+    iNet: "Wi-Fi síť",
+    file: "Ze souboru (pro pokročilé)", filePick: "Vybrat soubor .zip",
+    fileHint: "DFU zip firmwaru nebo radio zip bootloaderu LDFU uložený v tomto zařízení (stáhnout ho jde na tools.meshcore.cz/ldfu).",
+    upUp: (n, p) => `Nahrávám ${n} do updateru… ${p} %`,
+    upDone: (n, s) => `✓ ${n} je v updateru (místo ${s}).`, upErr: (n, m) => `✗ ${n}: ${m}`,
+    upBusy: "Updater právě pracuje, počkejte na konec.",
+    upLeave: "Nahrávání do updateru ještě běží. Opravdu odejít?",
+    eLink: "spojení s updaterem přerušeno", eTimeout: "updater neodpovídá",
+    eUnzip: "tento prohlížeč neumí rozbalit zip, zkuste novější",
+    zNot: "není to soubor .zip", zBad: "poškozený zip", zMethod: "nepodporovaná komprese v zipu",
+    zNoMan: "v zipu chybí manifest.json (není to DFU zip)", zNoApp: "zip neobsahuje firmware ani bootloader LDFU (SoftDevice nejde)",
+    zNoFiles: "v zipu chybí .bin nebo .dat", zAlign: "délka firmwaru není násobek 4", zDat: "init packet je příliš velký",
+    zBlSize: "bootloader je příliš velký", zBlBoard: "z názvu není poznat deska bootloaderu (update-<deska>_ldfu-…_radio.zip)",
+    needFw: (b) => `V updateru není firmware pro ${b}.`, toFw: "Jak nahrát firmware…", toFwSta: "Firmwary…",
+    sRadio: "Rádio", freq: "Frekvence (MHz)", power: "Výkon SX1262 (dBm, −9 až 22)", save: "Uložit",
+    wmode: "Wi-Fi po startu", "m.auto": "15 minut po startu, pak tlačítkem", "m.on": "vždy zapnutá", "m.off": "vypnutá, zapne ji tlačítko",
+    wstate: (n, s) => `Připojená zařízení: ${n}` + (s ? ` · bez zařízení se vypne za ${Math.ceil(s / 60)} min` : ""),
+    wpass: "Heslo Wi-Fi", wown: "Vlastní heslo (8–63 znaků, bez mezer)", wset: "Nastavit heslo", wnew: "Nové náhodné heslo",
+    wpassHint: "Po změně hesla se všechna zařízení odpojí a musí se připojit s novým heslem (na displeji updateru).",
+    wpassQ: "Změnit heslo Wi-Fi? Toto zařízení se odpojí a připojíte se znovu s novým heslem z displeje updateru.",
+    wpassBad: "Heslo musí mít 8–63 znaků, bez mezer, uvozovek a zpětných lomítek.",
+    wdef: "Updater má výchozí heslo Wi-Fi. Doporučujeme nastavit vlastní: výchozí heslo zná každý, kdo zná LDFU.",
+    wdefault: "Výchozí heslo",
+    wOffQ: "Vypnout Wi-Fi po startu? Updater teď zůstane připojený; po restartu Wi-Fi zapnete podržením tlačítka 2 s.",
+    bstate: (n, b, p) => `Název ${n} · spárovaná zařízení: ${b} · PIN ${p === "display" ? "na displeji updateru" : p}`,
+    bpin: "PIN pro párování (6 číslic)", bpinSet: "Nastavit PIN", bpinBad: "PIN má 6 číslic.",
+    bforget: "Zapomenout spárovaná zařízení", bforgetQ: "Zapomenout všechna spárovaná zařízení? Počítač nebo telefon se pak musí spárovat znovu.",
+    bforgetHint: "Pro Bluetooth z počítače nebo Androidu (tools.meshcore.cz/ldfu). Tato stránka Bluetooth nepotřebuje.",
+    sOta: "Aktualizace updateru",
+    otaVer: (v, b) => `Teď běží updater ${v} (${b}).`,
+    otaPick: "Nahrát firmware updateru ze souboru",
+    otaHint: "Soubor ldfu-updater-<deska>-<verze>-app.bin (ne merged.bin) z vydání updateru. Updater ho zapíše vedle běžícího firmwaru, zkontroluje desku a restartuje se do nového; při chybě zůstane starý.",
+    otaTools: (v) => `Na tools.meshcore.cz je updater ${v}.`,
+    otaToolsGo: (v) => `Stáhnout a nahrát ${v}`,
+    otaToolsSame: (v) => `Na tools.meshcore.cz je updater ${v} – žádná novější verze.`,
+    otaQ: (n) => `Nahrát ${n} do updateru a restartovat ho? Spojení se na chvíli přeruší.`,
+    otaBadName: "Tohle není soubor -app.bin updateru pro tuto desku.",
+    otaDone: (n) => `✓ ${n} zapsán, updater se restartuje…`,
+    hTitle: "Historie aktualizací", hClear: "Vymazat historii", hClearQ: "Vymazat historii aktualizací v updateru?",
+    hNone: "Zatím žádná aktualizace.", hNoTime: "čas neznámý",
+    hLine: (b, id, n, ok, m, s) => `${b} ${id} · ${n} · ${ok ? "✓" : "✗"} ${m} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`,
+    sOff: "Vypnutí",
+    off: "Vypnout updater", offHint: "Updater se uspí (Wi-Fi, Bluetooth, rádio i displej vypnuté). Znovu ho zapnete tlačítkem RST.",
+    offQ: "Vypnout updater? Spojení se ukončí a updater znovu zapnete tlačítkem RST.",
+    isOff: (why) => (why === "battery" ? "Slabá baterie: updater se vypnul. " : "Updater je vypnutý. ") + "Zapnete ho tlačítkem RST.",
+    offline: "Spojení s updaterem přerušeno, zkouším znovu… Jste připojení k jeho Wi-Fi?",
+    iVer: "Verze", iBoard: "Deska", iRadio: "Rádio", iBle: "Bluetooth", iWifi: "Wi-Fi", iBat: "Baterie", iFw: "Firmwary",
+    iRadioBad: "nenalezeno", iNoBat: "bez baterie (USB)", iWifiOn: (s, ip) => `${s} · ${ip}`,
+    help: "Nápověda k LDFU (tools.meshcore.cz, internet)",
+    log: "Záznam komunikace",
+    token: "Token (z připraveného příkazu nebo z odpovědi na start ldfu ota)", tokenOpt: "Token (nepovinný – repeater ho nevyžaduje)",
+    cmdT: "Příkaz pro repeater", cmdFreq: "Frekvence (MHz), kde poslouchá updater", cmdNew: "Nový token", cmdCopy: "Kopírovat",
+    cmdHint: "Token vytvoří tato stránka, takže nevadí, když se odpověď repeateru (rušením) ztratí. Zkopírujte příkaz a pošlete ho repeateru: aplikace MeshCore → přihlášení správce → příkazová řádka. Po zkopírování se token sám vyplní u repeaterů, které ho vyžadují.",
+    cmdBad: "Zadejte frekvenci v MHz: 430–440, 863–870 nebo 902–928 (nejvýš 3 desetinná místa).",
+    cmdCopied: "Zkopírováno ✓", cmdCopyFail: "Nelze zkopírovat – příkaz je označený, zkopírujte ho ručně",
+    cmdSent: (time) => `Příkaz zkopírován, token se vyplňuje do ${time}.`, cmdNotSent: "Token se použije, až příkaz zkopírujete.",
+    cmdOld: "Vyžaduje firmware novější než v1.19.0.03. Starší firmware odpoví „ERR: bad frequency“ a nic neudělá: pošlete jen start ldfu ota a token opište z odpovědi.",
+    fw: "Firmware", update: "Aktualizovat", tagBl: "BOOTLOADER: ",
+    age: (s) => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`,
+    cTok: "chce token", cNoApp: "bez firmwaru", cResume: "přerušená aktualizace", cYoma: "YomaMesh", cBl: "bootloader rádiem",
+    abort: "Přerušit", close: "Zavřít",
+    upTitle: (b, id) => `Aktualizace ${b} ${id}`,
+    upStart: "START, čekám na odpověď repeateru…", upErase: (s) => `Repeater maže flash (asi ${s} s)…`,
+    upData: "Přenos dat", upFinish: "Kontrola obrazu v repeateru (CRC32)…",
+    sig: (a, b) => `Signál: updater slyší repeater ${a} dBm, repeater slyší updater ${b} dBm`,
+    rate: (kbs, left) => `${kbs} kB/s · zbývá ${left}`,
+    ok: "HOTOVO", fail: "CHYBA",
+    errToken: "Token musí mít 16 hexadecimálních znaků.",
+    errTokenReq: "Tento repeater vyžaduje token (z odpovědi na start ldfu ota).",
+    errNoFw: "Vyberte firmware.",
+    errBlFlag: "Bootloader tohoto repeateru se rádiem aktualizovat neumí: je potřeba LDFU 1.0.1 nebo novější, jednou přes USB (UF2).",
+    errBlOld: "Tento starší LDFU bootloader nový bootloader rádiem přijme, ale nevymění: nahrajte bootloader 1.0.1 jednou přes USB (UF2), pak už půjde rádiem.",
+    errBlBoard: (n, b) => `Bootloader „${n}“ nepatří na desku ${b}.`,
+    errBlE22p: "Je to ve skutečnosti AlbaMesh nebo YomaMesh? Pak má omylem bootloader ProMicro (Faketec), který vysílá plným výkonem do zesilovače E22P – nahrajte bootloader pro svou desku přes USB (UF2).",
+    mismatch: (n, b) => `Firmware „${n}“ podle názvu nepatří na desku ${b}.\n\nPřesto pokračovat?`,
+    yoma: "⚠️ YomaMesh: aktualizaci rádiem bez předchozího ověření nedoporučujeme. Podle článku a verze desky nice!nano se restart může změnit v Cold Boot a repeater se do bootloaderu nedostane. Nejdřív v CLI zadejte reboot a potom powerlog – pokračujte jen tehdy, když Last reset reason ukazuje Soft Reset.\n\nPokračovat?",
+    weak: (a, b) => `Slabý signál: updater slyší repeater na ${a} dBm, repeater slyší updater na ${b} dBm (doporučeno lepší než −95 dBm).\n\nNa začátku aktualizace se starý firmware smaže. Když se přenos přeruší, repeater zůstane v bootloaderu, dokud se aktualizace nedokončí.\n\nPřesto pokračovat?`,
+    confirm: (n, sz, id, b) => `Nahrát ${n} (${sz}) do repeateru ${id} (${b})?`,
+    confirmBl: (n, id, b) => `Aktualizovat BOOTLOADER repeateru ${id} (${b}) na ${n}?\n\nFirmware i nastavení repeateru zůstanou. Bootloader, který by se nespustil, jde opravit jen přes SWD: novou verzi nejdřív vyzkoušejte na desce na stole.`,
+    rmQ: (n) => `Smazat z updateru ${n}?`, rm: "Smazat",
+    unknown: (b) => `deska ${b}`, noName: "(bez názvu)",
+    results: {
+      "image accepted, the application starts": "Firmware přijat, repeater startuje.",
+      "end: CRC32 mismatch": "Chyba CRC souboru.",
+      "put ota: not an application image (use the -app.bin file, not merged.bin)": "Špatný soubor: použijte -app.bin, ne merged.bin.",
+      "put ota: too large for the application partition": "Soubor je pro updater moc velký.",
+      "no answer to FINISH and no more beacons: probably updated": "Bez potvrzení, ale repeater už nevysílá: nejspíš hotovo.",
+      "no answer to FINISH, the repeater still beacons": "Repeater obraz nepřijal (stále vysílá beacon).",
+      "cancelled": "Zrušeno.", "no answer to START": "Repeater neodpovídá (START).",
+      "no answer after the erase": "Repeater po mazání neodpovídá.",
+      "repeater lost (no acknowledgement for 60 s)": "Spojení ztraceno (60 s bez potvrzení).",
+      "BAD_TOKEN": "Špatný token.", "BAD_CRC": "Chyba CRC obrazu.", "INVALID_IMAGE": "Neplatný obraz pro tuto desku.",
+      "TOO_LARGE": "Firmware je moc velký.", "no firmware stored": "Firmware není v updateru.",
+      "put: all slots used, delete a firmware first": "Všech 8 míst je obsazených, nejdřív nějaký firmware smažte.",
+      "put: no space, delete a firmware first": "V updateru není místo, nejdřív nějaký firmware smažte.",
+      "end: all slots used, delete a firmware first": "Všech 8 míst je obsazených, nejdřív nějaký firmware smažte.",
+      "end: CRC32 mismatch": "Data se při přenosu poškodila (CRC32), zkuste to znovu.",
+      "wifi net add: 3 networks saved, remove one first": "Uložené jsou 3 sítě, nejdřív jednu smažte.",
+      "wifi scan: turn Wi-Fi on first": "Nejdřív zapněte Wi-Fi.",
+    },
+  },
+  en: {
+    tUpdate: "Update", tFirmware: "Firmware", tSettings: "Settings", tInfo: "Info",
+    reps: "Repeaters in range", clear: "Clear", fws: "Firmware in the updater",
+    noReps: "No repeater yet. Send the repeater (logged in as admin) the command below, or start ldfu ota and copy the token from the answer.",
+    noFw: "No firmware in the updater.",
+    free: (f, n, s) => `${kb(f)} free · ${n} of ${s} places used`,
+    how: "How to store firmware in the updater",
+    how1: "Leave the updater's Wi-Fi (so the internet works).",
+    how2: "Open tools.meshcore.cz/ldfu (computer or Android, Chrome or Edge).",
+    how3: "Connect the updater over Bluetooth or USB and store the firmware or bootloader in it.",
+    how4: "Join the updater's Wi-Fi again: the firmware is in the list above, choose it at the repeater in the Update tab.",
+    howNote: "The firmware stays stored in the updater; storing it once is enough (e.g. at home beforehand).",
+    howSta: "Easier: in Settings > Wi-Fi networks, connect the updater to a phone's hotspot or home Wi-Fi and open its page through that network (the address is on the updater's display). Then download firmware right here from tools.meshcore.cz.",
+    tools: "From tools.meshcore.cz", reload: "Reload",
+    toolsLoading: "Loading the list from tools.meshcore.cz…",
+    toolsNet: "tools.meshcore.cz cannot be reached. Does the network the updater is on have the internet?",
+    toolsOld: "tools.meshcore.cz has no firmware with LDFU support yet.",
+    toolsFw: (v) => `MeshCore Czech firmware ${v}`, toolsBl: (v) => `LDFU bootloader ${v} (update over the radio)`,
+    toolsBlHint: "Only for repeaters tagged “bootloader over the radio” (LDFU 1.0.1 or newer). Otherwise install the bootloader once over USB (tools.meshcore.cz/ldfu).",
+    toolsNone: "Nothing to offer.",
+    toUpd: "To the updater", stored: "✓ in the updater", otherVer: "another version in the updater",
+    upDl: (n, p) => `Downloading ${n} from tools… ${p} %`,
+    eNet: "download failed (no internet?)", eSha: "the SHA-256 checksum does not match", eSize: "the file size does not match",
+    getFw: (v) => `Download from tools (${v})`,
+    pickBoard: "Choose the repeater's board:", pickNone: "Choose a board above.",
+    tHeard: "● in range", tStored: "✓ FW stored", tYoma: "⚠ see the warning",
+    dlFw: "Download firmware to the updater", dlBl: "Download bootloader to the updater",
+    vDisp: "with display", vNoDisp: "without display",
+    toolsNoBoard: "tools.meshcore.cz offers nothing for this board.",
+    yomaNote: "YomaMesh: the radio update may fail (Cold Boot). Before it run reboot and then powerlog in the CLI – go on only with Soft Reset.",
+    loginT: "Updater password",
+    loginHint: "This page was opened through another network than the updater's Wi-Fi. Enter the updater's Wi-Fi password (LDFU-…): it is on the updater's display, or in Settings when you are on the updater's own Wi-Fi.",
+    loginGo: "Continue", loginBad: "Wrong password.",
+    sNets: "Wi-Fi networks (hotspot, home Wi-Fi)",
+    nNone: "No network saved.", nOff: "The updater's Wi-Fi is off.",
+    nUp: (s, ip, h, r) => `Connected to ${s} (${r} dBm) · http://${ip} · http://${h}`,
+    nConn: (s) => `Connecting to ${s}…`, nFailed: "No saved network is in range or it cannot be joined. Next try in a minute (not while a device is on the updater's own Wi-Fi).",
+    nFail: { notfound: "not found", auth: "not connected – wrong password?", other: "not connected" }, nCur: "connected",
+    nAddT: "Add a network", nScan: "Search", nScanning: "Searching…", nScanNone: "Nothing found.", nScanFail: "The search failed.",
+    nEnt: "enterprise (not supported)",
+    nSsid: "Network name", nPass: "Network password (empty = open network)", nAdd: "Save and connect", nRm: "Delete",
+    nRmQ: (s) => `Delete the network ${s}?`, nRmCurQ: (s) => `Delete the network ${s}? This page is open through it, the link ends.`,
+    nBadSsid: "The network name has 1–32 bytes.", nBadPass: "Network password: empty (open network), 8–63 characters or 64 hex digits.",
+    nFull: "3 networks are saved, delete one first.",
+    netsHint: "Up to 3 networks; the updater joins the first one in range and keeps its own Wi-Fi on (it moves to that network's channel). Open the page from that network at the address on the display or http://ldfu-….local and enter the updater's Wi-Fi password. To keep the updater on the network, set Wi-Fi after the start to “always on”.",
+    iNet: "Wi-Fi network",
+    file: "From a file (advanced)", filePick: "Choose a .zip file",
+    fileHint: "A firmware DFU zip or an LDFU bootloader radio zip saved on this device (download it at tools.meshcore.cz/ldfu).",
+    upUp: (n, p) => `Storing ${n} in the updater… ${p} %`,
+    upDone: (n, s) => `✓ ${n} is in the updater (place ${s}).`, upErr: (n, m) => `✗ ${n}: ${m}`,
+    upBusy: "The updater is busy, wait for it to finish.",
+    upLeave: "Storing in the updater still runs. Leave anyway?",
+    eLink: "lost the link to the updater", eTimeout: "the updater does not answer",
+    eUnzip: "this browser cannot unpack a zip, try a newer one",
+    zNot: "not a .zip file", zBad: "damaged zip", zMethod: "unsupported compression in the zip",
+    zNoMan: "no manifest.json in the zip (not a DFU zip)", zNoApp: "the zip has no firmware and no LDFU bootloader (SoftDevice is not possible)",
+    zNoFiles: "the .bin or .dat is missing in the zip", zAlign: "the firmware length is not a multiple of 4", zDat: "the init packet is too large",
+    zBlSize: "the bootloader is too large", zBlBoard: "the bootloader's board is not in its name (update-<board>_ldfu-…_radio.zip)",
+    needFw: (b) => `No firmware for ${b} in the updater.`, toFw: "How to store firmware…", toFwSta: "Firmware…",
+    sRadio: "Radio", freq: "Frequency (MHz)", power: "SX1262 power (dBm, −9 to 22)", save: "Save",
+    wmode: "Wi-Fi after the start", "m.auto": "15 minutes after the start, then by the button", "m.on": "always on", "m.off": "off, the button turns it on",
+    wstate: (n, s) => `Devices connected: ${n}` + (s ? ` · with no device it turns off in ${Math.ceil(s / 60)} min` : ""),
+    wpass: "Wi-Fi password", wown: "Own password (8–63 characters, no spaces)", wset: "Set password", wnew: "New random password",
+    wpassHint: "After a password change all devices are disconnected and have to join again with the new password (on the updater's display).",
+    wpassQ: "Change the Wi-Fi password? This device gets disconnected; join again with the new password from the updater's display.",
+    wpassBad: "The password has 8–63 characters, no spaces, quotes or backslashes.",
+    wdef: "The updater has the default Wi-Fi password. Set your own: anyone who knows LDFU knows the default.",
+    wdefault: "Default password",
+    wOffQ: "Turn Wi-Fi off after the start? The updater stays connected now; after a restart, hold the button for 2 s to turn Wi-Fi on.",
+    bstate: (n, b, p) => `Name ${n} · paired devices: ${b} · PIN ${p === "display" ? "on the updater's display" : p}`,
+    bpin: "Pairing PIN (6 digits)", bpinSet: "Set PIN", bpinBad: "The PIN has 6 digits.",
+    bforget: "Forget paired devices", bforgetQ: "Forget all paired devices? A computer or phone then has to pair again.",
+    bforgetHint: "For Bluetooth from a computer or Android (tools.meshcore.cz/ldfu). This page does not need Bluetooth.",
+    sOta: "Updater update",
+    otaVer: (v, b) => `The updater runs ${v} (${b}).`,
+    otaPick: "Flash updater firmware from a file",
+    otaHint: "The file ldfu-updater-<board>-<version>-app.bin (not merged.bin) of an updater release. The updater writes it next to the running firmware, checks the board and restarts into the new one; on an error the old one stays.",
+    otaTools: (v) => `tools.meshcore.cz has updater ${v}.`,
+    otaToolsGo: (v) => `Download and flash ${v}`,
+    otaToolsSame: (v) => `tools.meshcore.cz has updater ${v} – nothing newer.`,
+    otaQ: (n) => `Flash ${n} into the updater and restart it? The link drops for a moment.`,
+    otaBadName: "This is not an updater -app.bin file for this board.",
+    otaDone: (n) => `✓ ${n} written, the updater restarts…`,
+    hTitle: "Update history", hClear: "Clear history", hClearQ: "Clear the update history in the updater?",
+    hNone: "No update yet.", hNoTime: "time unknown",
+    hLine: (b, id, n, ok, m, s) => `${b} ${id} · ${n} · ${ok ? "✓" : "✗"} ${m} · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`,
+    sOff: "Power off",
+    off: "Power off the updater", offHint: "The updater goes to sleep (Wi-Fi, Bluetooth, radio and display off). The RST button starts it again.",
+    offQ: "Power off the updater? The link ends; start it again with the RST button.",
+    isOff: (why) => (why === "battery" ? "Low battery: the updater powered off. " : "The updater is off. ") + "Start it with the RST button.",
+    offline: "Lost the link to the updater, trying again… Are you on its Wi-Fi?",
+    iVer: "Version", iBoard: "Board", iRadio: "Radio", iBle: "Bluetooth", iWifi: "Wi-Fi", iBat: "Battery", iFw: "Firmware",
+    iRadioBad: "not found", iNoBat: "no battery (USB)", iWifiOn: (s, ip) => `${s} · ${ip}`,
+    help: "LDFU help (tools.meshcore.cz, internet)",
+    log: "Communication log",
+    token: "Token (from the prepared command or the answer to start ldfu ota)", tokenOpt: "Token (optional – the repeater does not ask for one)",
+    cmdT: "Command for the repeater", cmdFreq: "Frequency (MHz) the updater listens on", cmdNew: "New token", cmdCopy: "Copy",
+    cmdHint: "This page makes the token, so it does not matter if the repeater's answer is lost (interference). Copy the command and send it to the repeater: MeshCore app → admin login → command line. Once copied, the token fills in by itself for repeaters that require one.",
+    cmdBad: "Enter the frequency in MHz: 430–440, 863–870 or 902–928 (at most 3 decimals).",
+    cmdCopied: "Copied ✓", cmdCopyFail: "Cannot copy – the command is selected, copy it by hand",
+    cmdSent: (time) => `Command copied, the token fills in until ${time}.`, cmdNotSent: "The token is used once you copy the command.",
+    cmdOld: "Needs firmware newer than v1.19.0.03. Older firmware answers \"ERR: bad frequency\" and does nothing: send just start ldfu ota and copy the token from the answer.",
+    fw: "Firmware", update: "Update", tagBl: "BOOTLOADER: ",
+    age: (s) => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`,
+    cTok: "token", cNoApp: "no firmware", cResume: "interrupted update", cYoma: "YomaMesh", cBl: "bootloader over the radio",
+    abort: "Abort", close: "Close",
+    upTitle: (b, id) => `Updating ${b} ${id}`,
+    upStart: "START, waiting for the repeater…", upErase: (s) => `The repeater erases its flash (about ${s} s)…`,
+    upData: "Sending data", upFinish: "The repeater checks the image (CRC32)…",
+    sig: (a, b) => `Signal: the updater hears the repeater at ${a} dBm, the repeater hears the updater at ${b} dBm`,
+    rate: (kbs, left) => `${kbs} kB/s · ${left} left`,
+    ok: "DONE", fail: "FAILED",
+    errToken: "The token has 16 hexadecimal digits.",
+    errTokenReq: "This repeater requires a token (from the answer to start ldfu ota).",
+    errNoFw: "Choose a firmware.",
+    errBlFlag: "The bootloader of this repeater cannot update itself over the radio: it needs LDFU 1.0.1 or newer, once over USB (UF2).",
+    errBlOld: "This older LDFU bootloader accepts a new bootloader over the radio but does not replace itself: install bootloader 1.0.1 once over USB (UF2), then the radio works.",
+    errBlBoard: (n, b) => `The bootloader “${n}” is not for the board ${b}.`,
+    errBlE22p: "Is it actually an AlbaMesh or a YomaMesh? Then it has the ProMicro (Faketec) bootloader by mistake, which transmits at full power into the E22P amplifier – flash the bootloader for your board over USB (UF2).",
+    mismatch: (n, b) => `Judging by its name, the firmware “${n}” is not for the board ${b}.\n\nContinue anyway?`,
+    yoma: "⚠️ YomaMesh: we do not recommend the radio update without checking first. Depending on the cell and the nice!nano version the restart can turn into a Cold Boot and the repeater does not get into the bootloader. First run reboot and then powerlog in the CLI – go on only if Last reset reason shows Soft Reset.\n\nContinue?",
+    weak: (a, b) => `Weak signal: the updater hears the repeater at ${a} dBm, the repeater hears the updater at ${b} dBm (recommended: better than −95 dBm).\n\nThe update erases the old firmware at the start. If the transfer breaks off, the repeater stays in the bootloader until the update is finished.\n\nContinue anyway?`,
+    confirm: (n, sz, id, b) => `Flash ${n} (${sz}) to the repeater ${id} (${b})?`,
+    confirmBl: (n, id, b) => `Update the BOOTLOADER of the repeater ${id} (${b}) to ${n}?\n\nThe repeater keeps its firmware and settings. A bootloader that does not start can only be recovered over SWD: try a new version on a board on your bench first.`,
+    rmQ: (n) => `Delete ${n} from the updater?`, rm: "Delete",
+    unknown: (b) => `board ${b}`, noName: "(no name)",
+    results: {},
+  },
+};
+let lang = (localStorage.getItem("ldfu.lang") || (navigator.language || "cs")).slice(0, 2) === "cs" ? "cs" : "en";
+const t = (k, ...a) => { const v = TX[lang][k] !== undefined ? TX[lang][k] : TX.cs[k]; return typeof v === "function" ? v(...a) : v; };
+const msgText = (m) => TX[lang].results[m] || m;
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const kb = (n) => `${Math.round(n / 1024)} KB`;
+
+// ---- boards (as on tools.meshcore.cz/ldfu) ----
+const BOARDS = {
+  1: { name: "Heltec T114", ids: ["Heltec_t114_repeater", "Heltec_t114_without_display_repeater"] },
+  2: { name: "RAK4631 / WisMesh", ids: ["RAK_4631_repeater"] },
+  3: { name: "XIAO nRF52840", ids: ["Xiao_nrf52_repeater"] },
+  4: { name: "XIAO nRF52840 Sense", ids: ["Xiao_nrf52_repeater"] },
+  5: { name: "ProMicro (Faketec)", ids: ["ProMicro_repeater"] },
+  6: { name: "YomaMesh E22P", ids: ["YomaMesh_repeater"] },
+  7: { name: "AlbaMesh E22P", ids: ["AlbaMeshNrfE22P_repeater"] },
+  8: { name: "SenseCAP Solar P1", ids: ["SenseCap_Solar_repeater"] },
+};
+const HINTS = [[/t114/i, [1]], [/rak_?4631|wismesh/i, [2]], [/xiao/i, [3, 4]], [/yoma/i, [6]], [/alba/i, [7]],
+  [/promicro|faketec/i, [5]], [/sensecap_?solar/i, [8]]];
+const BL_BOARDS = { heltec_t114: 1, wiscore_rak4631_board: 2, xiao_nrf52840_ble: 3, xiao_nrf52840_ble_sense: 4,
+  promicro_nrf52840: 5, yomamesh_e22p: 6, albamesh_e22p: 7, sensecap_solar_p1: 8 };
+const UPDATERS = { heltec_v4: "Heltec V4", heltec_v3: "Heltec V3", xiao_s3_wio: "XIAO ESP32-S3 + Wio-SX1262" };
+const F_TOKEN = 1, F_APP = 2, F_RESUME = 4, F_BLUP = 8, F_BLCOPY = 16, YOMA = 6, WEAK = -95, CHUNK = 240;
+const BL_MAX = 40960, INIT_MAX = 64;
+const boardName = (b) => (BOARDS[b] ? BOARDS[b].name : t("unknown", b));
+const isBl = (f) => f.type === "bl";
+function blBoards(name) {
+  const m = /update-([a-z0-9_]+?)_ldfu-/i.exec(name || "");
+  const id = m ? BL_BOARDS[m[1].toLowerCase()] : 0;
+  return id ? [id] : null;
+}
+function fwBoards(f) {
+  const name = f.name || "";
+  if (isBl(f)) return blBoards(name);
+  const ids = Object.keys(BOARDS).map(Number).filter((b) => BOARDS[b].ids.some((id) => name.startsWith(id + "-")));
+  if (ids.length) return ids;
+  const h = HINTS.find(([re]) => re.test(name));
+  return h ? h[1] : null;
+}
+const fwLabel = (f) => (isBl(f) ? t("tagBl") : "") + (f.name || t("noName")) + ` · ${kb(f.size)}`;
+// the name as the updater keeps it (store.cpp clean_name)
+const cleanName = (n) => n.replace(/[^A-Za-z0-9._+-]/g, "").slice(0, 99);
+
+// ---- checksums, zip (the page is not a secure context: no crypto.subtle) ----
+const CRC_T = new Uint32Array(256).map((_, i) => { let c = i; for (let b = 0; b < 8; b++) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); return c >>> 0; });
+function crc32(u8) { let c = 0xFFFFFFFF; for (let i = 0; i < u8.length; i++) c = (c >>> 8) ^ CRC_T[(c ^ u8[i]) & 0xFF]; return (c ^ 0xFFFFFFFF) >>> 0; }
+const hex8 = (n) => n.toString(16).toUpperCase().padStart(8, "0");
+const SHA_K = [], SHA_H = [];
+for (let p = 2; SHA_K.length < 64; p++) {
+  let prime = true;
+  for (let d = 2; d * d <= p; d++) if (p % d === 0) { prime = false; break; }
+  if (!prime) continue;
+  const frac = (x) => ((x - Math.floor(x)) * 4294967296) | 0;
+  if (SHA_H.length < 8) SHA_H.push(frac(Math.pow(p, 1 / 2)));
+  SHA_K.push(frac(Math.pow(p, 1 / 3)));
+}
+function sha256(u8) {
+  const l = u8.length, n = ((l + 72) >> 6) << 6;
+  const m = new Uint8Array(n); m.set(u8); m[l] = 0x80;
+  const dv = new DataView(m.buffer);
+  dv.setUint32(n - 8, Math.floor(l / 0x20000000)); dv.setUint32(n - 4, (l << 3) >>> 0);
+  const H = SHA_H.slice(), w = new Int32Array(64);
+  for (let o = 0; o < n; o += 64) {
+    for (let i = 0; i < 16; i++) w[i] = dv.getInt32(o + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const x = w[i - 15], y = w[i - 2];
+      w[i] = (((x >>> 7 | x << 25) ^ (x >>> 18 | x << 14) ^ (x >>> 3)) + w[i - 16] + ((y >>> 17 | y << 15) ^ (y >>> 19 | y << 13) ^ (y >>> 10)) + w[i - 7]) | 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++) {
+      const t1 = (h + ((e >>> 6 | e << 26) ^ (e >>> 11 | e << 21) ^ (e >>> 25 | e << 7)) + ((e & f) ^ (~e & g)) + SHA_K[i] + w[i]) | 0;
+      const t2 = (((a >>> 2 | a << 30) ^ (a >>> 13 | a << 19) ^ (a >>> 22 | a << 10)) + ((a & b) ^ (a & c) ^ (b & c))) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H[0] = (H[0] + a) | 0; H[1] = (H[1] + b) | 0; H[2] = (H[2] + c) | 0; H[3] = (H[3] + d) | 0;
+    H[4] = (H[4] + e) | 0; H[5] = (H[5] + f) | 0; H[6] = (H[6] + g) | 0; H[7] = (H[7] + h) | 0;
+  }
+  return H.map((x) => (x >>> 0).toString(16).padStart(8, "0")).join("");
+}
+function b64(u8) { let s = ""; for (let i = 0; i < u8.length; i++) s += String.fromCharCode(u8[i]); return btoa(s); }
+class PageError extends Error {}
+const fail = (k) => { throw new PageError(t(k)); };
+async function inflateRaw(data) {
+  if (typeof DecompressionStream === "undefined") fail("eUnzip");
+  const s = new Blob([data]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
+  return new Uint8Array(await new Response(s).arrayBuffer());
+}
+async function readZip(u8) {
+  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
+  let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50) { eocd = i; break; }
+  if (eocd < 0) fail("zNot");
+  const count = dv.getUint16(eocd + 10, true), files = {}, dec = new TextDecoder();
+  let p = dv.getUint32(eocd + 16, true);
+  for (let k = 0; k < count; k++) {
+    if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) fail("zBad");
+    const method = dv.getUint16(p + 10, true), csize = dv.getUint32(p + 20, true);
+    const nlen = dv.getUint16(p + 28, true), xlen = dv.getUint16(p + 30, true), clen = dv.getUint16(p + 32, true);
+    const loff = dv.getUint32(p + 42, true);
+    const name = dec.decode(u8.subarray(p + 46, p + 46 + nlen));
+    const start = loff + 30 + dv.getUint16(loff + 26, true) + dv.getUint16(loff + 28, true);
+    if (start + csize > u8.length) fail("zBad");
+    const raw = u8.subarray(start, start + csize);
+    if (method === 0) files[name] = raw.slice();
+    else if (method === 8) files[name] = await inflateRaw(raw);
+    else fail("zMethod");
+    p += 46 + nlen + xlen + clen;
+  }
+  return files;
+}
+// a DFU zip: the application, or an LDFU bootloader (radio zip) -> { name, bin, dat, bl }
+async function parseFirmware(name, u8) {
+  const files = await readZip(u8);
+  if (!files["manifest.json"]) fail("zNoMan");
+  let m;
+  try { m = JSON.parse(new TextDecoder().decode(files["manifest.json"])).manifest || {}; } catch { fail("zNoMan"); }
+  const bl = !m.application && !!m.bootloader, part = m.application || m.bootloader;
+  if (!part || m.softdevice || m.softdevice_bootloader) fail("zNoApp");
+  const bin = files[part.bin_file], dat = files[part.dat_file];
+  if (!bin || !dat) fail("zNoFiles");
+  if (bin.length % 4) fail("zAlign");
+  if (dat.length > INIT_MAX) fail("zDat");
+  if (bl && bin.length > BL_MAX) fail("zBlSize");
+  if (bl && !blBoards(name)) fail("zBlBoard");
+  return { name, bin, dat, bl };
+}
+
+// ---- state ----
+let ws = null, info = null, wifi = null, ble = null, sta = null;
+let authed = false, own = true;   // own: the page came through the updater's own Wi-Fi (no internet expected)
+let scan = { state: "", nets: [] };
+const reps = new Map();     // id -> beacon + at
+let fws = [], fwsNext = [], fwsEnd = null;
+let openId = null;            // the repeater whose form is open
+const tokens = new Map(), picks = new Map();
+let job = null;             // { id, board, fw, t0, dataT, dataBase, base, total, done }
+let up = null;              // a firmware on its way into the updater: { name, state: up|done|error, pct, slot, msg }
+let offWhy = "";            // the updater said it powers off
+let hist = null;            // update history from the updater (newest first), null until "history" answered
+let histNext = [];
+const otaTools = { state: "", data: null };   // the stable updater on tools.meshcore.cz (pages through another network)
+const busy = () => !!(job && !job.done) || !!(up && (up.state === "dl" || up.state === "up"));
+
+// ---- link ----
+const dec = new TextDecoder();
+let rest = "";
+function connect() {
+  ws = new WebSocket(`ws://${location.host || "192.168.111.1"}/ws`);
+  ws.binaryType = "arraybuffer";
+  ws.onopen = () => { $("dot").classList.add("on"); $("offline").hidden = true; rest = ""; offWhy = ""; authed = false;
+    auth(localStorage.getItem("ldfu.pass") || ""); };
+  ws.onmessage = (m) => {
+    rest += typeof m.data === "string" ? m.data : dec.decode(m.data, { stream: true });
+    let i;
+    while ((i = rest.indexOf("\n")) >= 0) { const line = rest.slice(0, i).trim(); rest = rest.slice(i + 1); if (line) onLine(line); }
+  };
+  ws.onclose = () => { $("dot").classList.remove("on"); $("offline").textContent = offWhy ? t("isOff", offWhy) : t("offline"); $("offline").hidden = false;
+    failPending(new PageError(t("eLink"))); setTimeout(connect, 2000); };
+  ws.onerror = () => ws.close();
+}
+// the log shows no passwords
+const logText = (cmd) => /^auth\b/.test(cmd) ? "auth ***" : /^wifi net add /.test(cmd) ? cmd.split(" ").slice(0, 4).join(" ") + (cmd.split(" ").length > 4 ? " ***" : "") : cmd;
+function send(cmd) { if (ws && ws.readyState === 1) { ws.send(cmd); if (!cmd.startsWith("w ")) log("> " + logText(cmd)); return true; } return false; }
+// Through another network the updater wants its Wi-Fi password first (through its own, any answer is fine).
+function auth(pass) { send(pass ? `auth ${pass}` : "auth"); }
+function onAuth(e) {
+  if (e.ok) {
+    authed = true; own = e.own !== false;
+    setLocked(false);
+    send(`time ${Math.floor(Date.now() / 1000)}`);
+    ["info", "fw", "list", "wifi", "ble", "history"].forEach(send);
+    renderFwSources();
+    if (!own && !tools.state) loadTools();
+    return;
+  }
+  authed = false;
+  if (e.ok === false && $("loginPass").value) { $("loginBad").textContent = t("loginBad"); $("loginBad").hidden = false; }
+  if (e.ok === false) localStorage.removeItem("ldfu.pass");
+  setLocked(true);
+}
+$("loginGo").onclick = () => {
+  const p = $("loginPass").value.trim();
+  $("loginBad").hidden = true;
+  if (!p) return;
+  localStorage.setItem("ldfu.pass", p);
+  auth(p);
+};
+$("loginPass").onkeydown = (e) => { if (e.key === "Enter") $("loginGo").click(); };
+// commands that wait for their answer, in order (an upload keeps a few "w" on their way)
+const pending = [];
+function request(cmd, match, ms = 8000) {
+  return new Promise((resolve, reject) => {
+    const p = { match, resolve, reject };
+    p.timer = setTimeout(() => { const i = pending.indexOf(p); if (i >= 0) pending.splice(i, 1); reject(new PageError(t("eTimeout"))); }, ms);
+    pending.push(p);
+    if (!send(cmd)) { pending.splice(pending.indexOf(p), 1); clearTimeout(p.timer); reject(new PageError(t("eLink"))); }
+  });
+}
+function failPending(err) { while (pending.length) { const p = pending.shift(); clearTimeout(p.timer); p.reject(err); } }
+
+function log(text, cls) {
+  const box = $("log"), d = el("div", cls || "", `${new Date().toLocaleTimeString()} ${text}`);
+  box.appendChild(d);
+  while (box.childElementCount > 300) box.firstChild.remove();
+  box.scrollTop = box.scrollHeight;
+}
+
+function onLine(line) {
+  let e;
+  try { e = JSON.parse(line); } catch { log(line); return; }
+  if (e.ev !== "beacon" && e.ev !== "progress" && e.ev !== "w") log(line, e.ev === "error" ? "bad" : "");
+  if (pending.length) {
+    if (e.ev === "error") { failPending(new PageError(msgText(e.msg || "error"))); }
+    else if (pending[0].match(e)) { const p = pending.shift(); clearTimeout(p.timer); p.resolve(e); }
+  }
+  switch (e.ev) {
+    case "auth": if (e.need) onAuth({ ok: null }); else onAuth(e); break;
+    case "hello": ["info", "fw", "wifi", "ble"].forEach(send); break;
+    case "info": info = e; renderHead(); renderSettings(); renderInfo(); renderOta(); renderCmd(); break;
+    case "beacon": reps.set(e.id, Object.assign(e, { at: Date.now() - (e.age || 0) * 1000 })); renderReps(); renderTools(); break;
+    case "fw": fwsNext.push(e); break;
+    case "fw_end": fws = fwsNext; fwsNext = []; fwsEnd = e; renderFws(); renderTools(); renderReps(); renderInfo(); break;
+    case "end": if (e.kind === "bin") send("fw"); break;
+    case "ota": if (e.state === "restart") { offWhy = ""; log(t("otaDone", up ? up.name : "firmware"), "ok"); } break;
+    case "hist": histNext.push(e); break;
+    case "hist_end": hist = histNext; histNext = []; renderHist(); break;
+    case "hist_add": if (hist) { hist.unshift(e); hist.length = Math.min(hist.length, 30); renderHist(); } break;
+    case "wifi": wifi = Object.assign(e, { at: Date.now() }); renderSettings(); renderInfo(); break;
+    case "wifi_sta": sta = e; renderNets(); renderInfo(); break;
+    case "wifi_scan":
+      if (e.state === "running") scan = { state: "running", nets: [] };
+      else scan.state = e.state;
+      renderScan(); break;
+    case "wifi_net": scan.nets.push(e); break;
+    case "ble": if (e.name) { ble = e; renderSettings(); renderInfo(); } else send("ble"); break;
+    case "off": offWhy = e.reason || "command"; $("offline").textContent = t("isOff", offWhy); $("offline").hidden = false; break;
+    case "progress": onProgress(e); break;
+    case "done": onDone(e); break;
+    case "error":
+      if (job && !job.done && !job.started && /^flash:/.test(e.msg)) onDone({ ok: false, msg: e.msg });
+      else if ((!job || job.done) && !(up && up.state === "up")) flash(msgText(e.msg));
+      break;
+  }
+}
+
+// ---- head, tabs and messages ----
+function renderHead() {
+  $("ver").textContent = info ? `v${info.ver}` : "";
+  const b = info && info.battery && info.battery.mv ? info.battery : null;
+  $("bat").textContent = b ? `🔋 ${b.pct} %` : "";
+  $("bat").title = b ? `${(b.mv / 1000).toFixed(2)} V` : "";
+  $("bat").className = b && b.pct <= 15 ? "low" : "";
+}
+const TABS = ["update", "firmware", "settings", "info"];
+let tab = TABS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "update";
+let locked = false;   // waiting for the password (login card instead of the tabs)
+function setLocked(v) {
+  locked = v;
+  $("login").hidden = !v;
+  $("tabs").hidden = v;
+  for (const x of TABS) $("t-" + x).hidden = v || x !== tab;
+  if (v) setTimeout(() => $("loginPass").focus(), 0);
+}
+function showTab(k) {
+  tab = TABS.includes(k) ? k : "update";
+  for (const x of TABS) $("t-" + x).hidden = locked || x !== tab;
+  for (const b of $("tabs").children) b.setAttribute("aria-selected", String(b.dataset.tab === tab));
+  if (location.hash !== "#" + tab) history.replaceState(null, "", "#" + tab);
+  if (tab === "firmware" && !own && tools.state === "net") loadTools();
+  if (tab === "info") $("log").scrollTop = $("log").scrollHeight;
+  window.scrollTo(0, 0);
+}
+function renderTabs() {
+  $("bUpdate").textContent = job && !job.done ? `${jobPct()} %` : reps.size ? String(reps.size) : "";
+  $("bFirmware").textContent = fws.length ? String(fws.length) : "";
+}
+for (const b of $("tabs").children) b.onclick = () => showTab(b.dataset.tab);
+window.addEventListener("hashchange", () => showTab(location.hash.slice(1)));
+let flashT = 0;
+function flash(text) {
+  const m = $("offline");
+  if (!$("dot").classList.contains("on")) return;
+  m.textContent = text; m.hidden = false;
+  clearTimeout(flashT); flashT = setTimeout(() => { m.hidden = true; }, 8000);
+}
+
+// ---- repeaters ----
+function fitsFor(board) { return fws.filter((f) => !isBl(f) && (fwBoards(f) || []).includes(board)); }
+function fwFor(r) {
+  const pick = picks.get(r.id);
+  if (pick && fws.some((f) => f.slot === pick)) return fws.find((f) => f.slot === pick);
+  const apps = fws.filter((f) => !isBl(f));
+  const fits = fitsFor(r.board);
+  return fits[fits.length - 1] || apps.find((f) => !fwBoards(f)) || null;
+}
+// One card per repeater, kept while the list updates (an input keeps its focus); in the order first heard.
+const cards = new Map();   // id -> { card, name, id, sig, chips, form, go }
+function renderReps() {
+  renderTabs();
+  const box = $("reps");
+  for (const [id, c] of cards) if (!reps.has(id)) { c.card.remove(); cards.delete(id); }
+  let hint = box.querySelector("p.mut");
+  if (!reps.size) { if (!hint) box.appendChild(el("p", "mut", t("noReps"))); else hint.textContent = t("noReps"); return; }
+  if (hint) hint.remove();
+  for (const r of reps.values()) {
+    let c = cards.get(r.id);
+    if (!c) {
+      c = { card: el("div", "rep"), top: el("div", "top2"), name: el("span", "name"), idt: el("span", "id"), sig: el("span", "sig"), chips: el("div", "chips") };
+      c.top.append(c.name, c.idt, c.sig);
+      c.top.onclick = () => { openId = openId === r.id ? null : r.id; renderReps(); };
+      c.card.append(c.top, c.chips);
+      box.appendChild(c.card);
+      cards.set(r.id, c);
+    }
+    const age = Math.max(0, Math.round((Date.now() - r.at) / 1000));
+    c.card.className = "rep" + (openId === r.id ? " sel" : "") + (age > 120 ? " old" : "");
+    c.name.textContent = boardName(r.board);
+    c.idt.textContent = `${r.id} · BL ${r.bl}`;
+    c.sig.textContent = `↓${r.rssi} ↑${r.rrssi || "–"} dBm · ${t("age", age)}`;
+    const chips = [];
+    if (r.flags & F_TOKEN) chips.push([t("cTok"), ""]);
+    if (!(r.flags & F_APP)) chips.push([t("cNoApp"), "bad"]);
+    if (r.flags & F_RESUME) chips.push([t("cResume"), "warn"]);
+    if (r.board === YOMA) chips.push([t("cYoma"), "warn"]);
+    if (r.flags & F_BLCOPY) chips.push([t("cBl"), "ok"]);
+    const key = chips.map((x) => x.join()).join("|");
+    if (c.chipKey !== key) {
+      c.chipKey = key;
+      c.chips.textContent = "";
+      chips.forEach(([txt, cls]) => c.chips.appendChild(el("span", "chip " + cls, txt)));
+    }
+    if (openId === r.id && (!c.form || c.formKey !== formKey(r))) {
+      if (c.form) c.form.remove();
+      c.formKey = formKey(r);
+      c.form = form(r, c);
+      c.card.appendChild(c.form);
+    } else if (openId !== r.id && c.form) { c.form.remove(); c.form = null; }
+    if (c.go) c.go.disabled = busy() || !fws.length;
+    if (c.get) c.get.disabled = busy();
+  }
+}
+// the form is made again only when what it offers changes (firmwares, token needed, tools list, language)
+const formKey = (r) => `${lang}|${r.flags & F_TOKEN}|${sentTokenFor(r)}|${fws.map((f) => f.slot + ":" + f.crc).join()}|${tools.state}|${own}`;
+function form(r, c) {
+  const f = el("div");
+  c.get = null;
+  if (!fitsFor(r.board).length) {
+    const need = el("div", "msg", t("needFw", boardName(r.board)));
+    const tb = own ? null : toolsFwFor(r.board);
+    const acts = el("div", "actions");
+    if (tb) {
+      const g = el("button", "small", t("getFw", tools.fw.version));
+      g.onclick = () => fromTools(tb.files.dfu, tools.fw.version);
+      c.get = g;
+      acts.appendChild(g);
+    }
+    const b = el("button", "sec small", t(own ? "toFw" : "toFwSta"));
+    b.onclick = () => { if (!own) pickTools(r.board); showTab("firmware"); };
+    acts.appendChild(b); need.appendChild(acts); f.appendChild(need);
+  }
+  f.appendChild(el("label", "", t("fw")));
+  const sel = el("select");
+  const cur = fwFor(r);
+  if (!fws.length) sel.appendChild(el("option", "", t("noFw")));
+  for (const x of fws) { const o = el("option", "", fwLabel(x)); o.value = x.slot; if (cur && cur.slot === x.slot) o.selected = true; sel.appendChild(o); }
+  if (!cur && fws.length) { const o = el("option", "", "—"); o.value = ""; o.selected = true; sel.prepend(o); }
+  sel.onchange = () => picks.set(r.id, Number(sel.value) || 0);
+  f.appendChild(sel);
+  f.appendChild(el("label", "", t(r.flags & F_TOKEN ? "token" : "tokenOpt")));
+  const tok = el("input", "mono");
+  tok.maxLength = 19; tok.autocomplete = "off"; tok.spellcheck = false; tok.setAttribute("autocapitalize", "characters");
+  tok.value = tokenFor(r);
+  tok.oninput = () => tokens.set(r.id, tok.value);
+  f.appendChild(tok);
+  const acts = el("div", "actions");
+  const go = el("button", "", t("update"));
+  go.disabled = busy() || !fws.length;
+  go.onclick = () => start(r.id);
+  c.go = go;
+  acts.appendChild(go);
+  f.appendChild(acts);
+  return f;
+}
+
+// ---- the command for the repeater: start ldfu ota <MHz> <token> ----
+// Own token (firmware newer than v1.19.0.03): the page makes it before the command goes to the repeater, so a
+// lost answer does not matter. cmdDraft is the command shown; copied, it becomes cmdSent (kept CMD_KEEP_MS, also
+// over a reload) and fills the token of repeaters that require one; a successful update with it drops it.
+const CMD_KEY = "ldfu.cmd", CMD_KEEP_MS = 30 * 60 * 1000, CMD_DEFAULT_MHZ = "869.525";
+let cmdDraft = null, cmdSent = null, cmdFlash = "";
+function newToken() {   // 8 random bytes (getRandomValues works without a secure context), never all zero
+  const b = new Uint8Array(8);
+  do crypto.getRandomValues(b); while (b.every((x) => !x));
+  return [...b].map((x) => x.toString(16).toUpperCase().padStart(2, "0")).join("");
+}
+try {
+  const s = JSON.parse(localStorage.getItem(CMD_KEY) || "null");
+  if (s && /^[0-9A-F]{16}$/.test(s.token) && Date.now() - s.at < CMD_KEEP_MS) cmdSent = s;
+} catch { /* not remembered */ }
+function setCmdSent(s) {
+  cmdSent = s;
+  try { if (s) localStorage.setItem(CMD_KEY, JSON.stringify(s)); else localStorage.removeItem(CMD_KEY); } catch { /* not remembered */ }
+}
+const cmdLive = () => (cmdSent && Date.now() - cmdSent.at < CMD_KEEP_MS ? cmdSent : null);
+const sentTokenFor = (r) => (r.flags & F_TOKEN && cmdLive() ? cmdSent.token : "");
+const tokenFor = (r) => (tokens.has(r.id) ? tokens.get(r.id) : sentTokenFor(r));
+// "869.525" / "869,525" (at most 3 decimals) in the bootloader's bands -> "869.525", else ""
+function cmdFreq(v) {
+  const s = String(v || "").trim().replace(",", ".");
+  if (!/^\d{3}(\.\d{1,3})?$/.test(s)) return "";
+  const f = parseFloat(s);
+  return (f >= 430 && f <= 440) || (f >= 863 && f <= 870) || (f >= 902 && f <= 928) ? s : "";
+}
+function renderCmd() {
+  if (!cmdDraft) {
+    const live = cmdLive();
+    cmdDraft = live ? { token: live.token, freq: live.freq } : { token: newToken(), freq: CMD_DEFAULT_MHZ, auto: true };
+  }
+  // until typed over, the frequency follows the updater (the repeater must beacon where the updater listens)
+  if (cmdDraft.auto && info && info.freq) cmdDraft.freq = (info.freq / 1e6).toFixed(3).replace(/\.?0+$/, "");
+  if (document.activeElement !== $("cmdFreq")) $("cmdFreq").value = cmdDraft.freq;
+  const freq = cmdFreq(cmdDraft.freq), line = $("cmdLine");
+  line.textContent = freq ? `start ldfu ota ${freq} ${cmdDraft.token}` : t("cmdBad");
+  line.classList.toggle("bad", !freq);
+  $("cmdCopy").disabled = !freq;
+  $("cmdCopy").textContent = cmdFlash || t("cmdCopy");
+  const live = cmdLive();
+  $("cmdState").textContent = live && live.token === cmdDraft.token
+    ? t("cmdSent", new Date(live.at + CMD_KEEP_MS).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })) : t("cmdNotSent");
+}
+// the page is usually not a secure context (http on the updater's Wi-Fi): no navigator.clipboard, so execCommand
+function copyText(text) {
+  const a = el("textarea");
+  a.value = text; a.setAttribute("readonly", ""); a.style.position = "fixed"; a.style.opacity = "0";
+  document.body.appendChild(a); a.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch { ok = false; }
+  a.remove();
+  if (!ok && navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(text).catch(() => {}); ok = true; }
+  return ok;
+}
+function cmdTake() {   // the command was copied (button or by hand): its token fills the forms from now on
+  const freq = cmdFreq(cmdDraft.freq);
+  if (!freq) return;
+  setCmdSent({ token: cmdDraft.token, freq, at: Date.now() });
+  renderCmd(); renderReps();
+}
+$("cmdCopy").onclick = () => {
+  const freq = cmdFreq(cmdDraft.freq);
+  if (!freq) return;
+  cmdTake();
+  const ok = copyText(`start ldfu ota ${freq} ${cmdDraft.token}`);
+  if (!ok) getSelection().selectAllChildren($("cmdLine"));
+  cmdFlash = t(ok ? "cmdCopied" : "cmdCopyFail");
+  renderCmd();
+  setTimeout(() => { cmdFlash = ""; renderCmd(); }, ok ? 1600 : 4000);
+};
+$("cmdLine").addEventListener("copy", cmdTake);
+$("cmdNew").onclick = () => { cmdDraft = { ...cmdDraft, token: newToken() }; renderCmd(); };
+$("cmdFreq").oninput = () => { cmdDraft.freq = $("cmdFreq").value.trim(); cmdDraft.auto = false; renderCmd(); };
+
+// ---- update ----
+function start(id) {
+  const r = reps.get(id);
+  if (!r || busy()) return;
+  const fromCmd = !tokens.has(id) && !!sentTokenFor(r);
+  const token = tokenFor(r).replace(/\s/g, "").toUpperCase();
+  if (token && !/^[0-9A-F]{16}$/.test(token)) return alert(t("errToken"));
+  if ((r.flags & F_TOKEN) && !token) return alert(t("errTokenReq"));
+  const pick = picks.has(id) ? fws.find((f) => f.slot === picks.get(id)) : fwFor(r);
+  if (!pick) return alert(t("errNoFw"));
+  if (r.board === YOMA && !confirm(t("yoma"))) return;
+  const name = pick.name || t("noName");
+  if (isBl(pick)) {
+    if (!(r.flags & F_BLCOPY)) return alert(t(r.flags & F_BLUP ? "errBlOld" : "errBlFlag"));
+    const b = fwBoards(pick);
+    if (!b || !b.includes(r.board)) {
+      const e22p = r.board === 5 && (b || []).some((x) => x === 6 || x === 7);
+      return alert(t("errBlBoard", name, boardName(r.board)) + (e22p ? "\n\n" + t("errBlE22p") : ""));
+    }
+  } else {
+    const b = fwBoards(pick);
+    if (b && !b.includes(r.board) && !confirm(t("mismatch", name, boardName(r.board)))) return;
+  }
+  if ((r.rssi <= WEAK || (r.rrssi && r.rrssi <= WEAK)) && !confirm(t("weak", r.rssi, r.rrssi || "–"))) return;
+  if (!confirm(isBl(pick) ? t("confirmBl", name, id, boardName(r.board)) : t("confirm", name, kb(pick.size), id, boardName(r.board)))) return;
+  job = { id, board: r.board, fw: pick, t0: Date.now(), dataT: 0, dataBase: 0, base: 0, total: Math.ceil(pick.size / CHUNK), stage: t("upStart"), fromCmd };
+  if (!send(`flash ${id} ${pick.slot}${token ? " " + token : ""}`)) { job = null; return; }
+  renderJob(); renderReps(); renderBusy();
+  $("job").scrollIntoView({ behavior: "smooth" });
+}
+function onProgress(e) {
+  if (!job || job.done) return;
+  job.started = true;
+  if (e.total) job.total = e.total;
+  if (e.stage === "start") job.stage = t("upStart");
+  else if (e.stage === "erase") job.stage = t("upErase", Math.ceil((e.hold_ms || 0) / 1000));
+  else if (e.stage === "data") {
+    job.stage = t("upData");
+    if (!job.dataT) { job.dataT = Date.now(); job.dataBase = e.base; }
+    job.base = e.base;
+  } else if (e.stage === "finish") { job.stage = t("upFinish"); job.base = job.total; }
+  if (e.rssi || e.rrssi) { job.rssi = e.rssi; job.rrssi = e.rrssi; }
+  renderJob(); renderTabs();
+}
+function onDone(e) {
+  if (!job) return;
+  job.done = true; job.ok = !!e.ok; job.msg = e.msg || "";
+  if (e.ok) job.base = job.total;
+  // the prepared token served its repeater: the next one gets a new command
+  if (e.ok && job.fromCmd) { setCmdSent(null); cmdDraft = null; renderCmd(); }
+  renderJob(); renderReps(); renderBusy();
+  send("fw");
+}
+const jobPct = () => (job && job.total ? Math.min(100, Math.round((100 * job.base) / job.total)) : 0);
+function renderJob() {
+  const s = $("job");
+  if (!job) { s.hidden = true; return; }
+  s.hidden = false;
+  $("jobTitle").textContent = t("upTitle", boardName(job.board), job.id);
+  $("jobFw").textContent = fwLabel(job.fw);
+  const pct = jobPct();
+  $("jobPct").textContent = `${pct} %`;
+  $("jobBar").style.width = pct + "%";
+  $("jobStage").textContent = job.done ? "" : job.stage;
+  $("jobSig").textContent = job.rssi || job.rrssi ? t("sig", job.rssi, job.rrssi) : "";
+  let rate = "";
+  if (job.dataT && !job.done && job.base > job.dataBase) {
+    const secs = (Date.now() - job.dataT) / 1000, bps = ((job.base - job.dataBase) * CHUNK) / secs;
+    const left = Math.round(((job.total - job.base) * CHUNK) / bps);
+    rate = t("rate", (bps / 1000).toFixed(1), `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`);
+  }
+  $("jobRate").textContent = rate;
+  const res = $("jobRes");
+  res.className = "res" + (job.done ? (job.ok ? " ok" : " bad") : "");
+  res.textContent = job.done ? `${job.ok ? "✓ " + t("ok") : "✗ " + t("fail")} – ${msgText(job.msg)}` : "";
+  $("abort").hidden = job.done;
+  $("jobClose").hidden = !job.done;
+}
+
+// ---- firmware in the updater ----
+function renderFws() {
+  const box = $("fws");
+  box.textContent = "";
+  if (!fws.length) box.appendChild(el("p", "mut", t("noFw")));
+  for (const f of fws) {
+    const row = el("div", "fw");
+    row.appendChild(el("span", "chip", String(f.slot)));
+    const n = el("span", "n", (isBl(f) ? t("tagBl") : "") + (f.name || t("noName")));
+    const b = fwBoards(f);
+    n.appendChild(el("small", "", kb(f.size) + (b ? " · " + b.map(boardName).join(", ") : "")));
+    row.appendChild(n);
+    const rm = el("button", "sec small", t("rm"));
+    rm.disabled = busy();
+    rm.onclick = () => { if (!busy() && confirm(t("rmQ", f.name || t("noName")))) send(`rm ${f.slot}`); };
+    row.appendChild(rm);
+    box.appendChild(row);
+  }
+  $("fwsFree").textContent = fwsEnd ? t("free", fwsEnd.free, fwsEnd.count, fwsEnd.slots) : "";
+}
+
+// ---- firmware from tools.meshcore.cz (only when the page came through another network with the internet) ----
+const TOOLS = "https://tools.meshcore.cz";
+const FW_MIN = [1, 19, 0, 3];   // the first stable release with "start ldfu ota"
+const tools = { state: "", fw: null, bl: null };   // state: "" | loading | ok | net | old
+function hasLdfu(v) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(String(v || ""));
+  if (!m) return false;
+  for (let i = 0; i < 4; i++) { const n = Number(m[i + 1]); if (n !== FW_MIN[i]) return n > FW_MIN[i]; }
+  return true;
+}
+// fetch with a time limit for each piece (a slow mobile link may take a while, a dead one gives up)
+async function fetchBytes(url, onPct, size) {
+  const ctl = new AbortController();
+  let timer = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const r = await fetch(url, { cache: "no-cache", signal: ctl.signal });
+    if (!r.ok) throw new PageError(`HTTP ${r.status}`);
+    if (!r.body || !r.body.getReader) return new Uint8Array(await r.arrayBuffer());
+    const rd = r.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      clearTimeout(timer); timer = setTimeout(() => ctl.abort(), 20000);
+      const { done, value } = await rd.read();
+      if (done) break;
+      parts.push(value); got += value.length;
+      if (onPct && size) onPct(Math.min(100, Math.round((100 * got) / size)));
+    }
+    const out = new Uint8Array(got);
+    let o = 0;
+    for (const p of parts) { out.set(p, o); o += p.length; }
+    return out;
+  } catch (e) {
+    throw e instanceof PageError ? e : new PageError(t("eNet"));
+  } finally { clearTimeout(timer); }
+}
+const getJson = async (url) => JSON.parse(new TextDecoder().decode(await fetchBytes(url)));
+async function loadTools() {
+  if (tools.state === "loading") return;
+  tools.state = "loading";
+  renderTools();
+  const [fw, bl] = await Promise.all([getJson(TOOLS + "/api/firmware/manifest.json").catch(() => null),
+    getJson(TOOLS + "/api/ldfu/bootloader/bootloader.json").catch(() => null)]);
+  tools.fw = fw && hasLdfu(fw.version) && Array.isArray(fw.boards) ? fw : null;
+  tools.bl = bl && bl.version && Array.isArray(bl.boards) ? bl : null;
+  tools.state = !fw && !bl ? "net" : tools.fw || tools.bl ? "ok" : "old";
+  renderTools(); renderReps();
+}
+// Flasher boards with an LDFU board, each once
+function toolsFwBoards() {
+  if (!tools.fw) return [];
+  const ids = [...new Set(Object.values(BOARDS).flatMap((b) => b.ids))];
+  return ids.map((id) => tools.fw.boards.find((b) => b.id === id)).filter((b) => b && b.files && b.files.dfu && b.files.dfu.local);
+}
+const toolsFwFor = (board) => (BOARDS[board] ? toolsFwBoards().find((b) => BOARDS[board].ids.includes(b.id)) : null);
+// one file of tools for the chosen board: stored, another version stored, or a button
+function toolsRow(title, f, url, ver, boards, label) {
+  const row = el("div", "fw");
+  const n = el("span", "n", title);
+  n.appendChild(el("small", "", `${f.name} · ${kb(f.size)}`));
+  row.appendChild(n);
+  if (fws.some((x) => x.name === cleanName(f.name))) row.appendChild(el("span", "st", t("stored")));
+  else {
+    if (fws.some((x) => (fwBoards(x) || []).join() === boards.join() && isBl(x) === !!blBoards(f.name))) n.appendChild(el("small", "", t("otherVer")));
+    const b = el("button", "small", label);
+    b.disabled = busy() || !info;
+    b.onclick = () => fromTools(f, ver, url);
+    row.appendChild(b);
+  }
+  return row;
+}
+// the board chosen in the Firmware tab: the last one chosen, else the board of the only repeater in range
+let toolsPick = Number(localStorage.getItem("ldfu.board")) || 0;
+function pickTools(b) {
+  if (!BOARDS[b]) return;
+  toolsPick = b;
+  localStorage.setItem("ldfu.board", String(b));
+  renderTools();
+}
+const heardBoards = () => new Set([...reps.values()].map((r) => r.board).filter((b) => BOARDS[b]));
+const storedFor = (b) => fws.some((f) => !isBl(f) && (fwBoards(f) || []).includes(b));
+const fwFiles = (b) => (tools.fw ? tools.fw.boards.filter((x) => BOARDS[b].ids.includes(x.id) && x.files && x.files.dfu && x.files.dfu.local) : []);
+const blFile = (b) => (tools.bl ? tools.bl.boards.find((x) => x.ldfu === b && x.files && x.files.radio) : null);
+// the Firmware tab: through another network the list from tools, through the updater's own the how-to
+function renderFwSources() {
+  $("toolsSec").hidden = own;
+  $("howSec").hidden = !own;
+}
+let toolsKey = "";
+function renderTools() {
+  const st = tools.state;
+  $("toolsState").textContent = st === "loading" ? t("toolsLoading") : st === "net" ? t("toolsNet") : st === "old" ? t("toolsOld") : "";
+  $("toolsState").hidden = st === "ok";
+  $("toolsReload").disabled = st === "loading";
+  $("toolsBox").hidden = st !== "ok";
+  if (st !== "ok") { toolsKey = ""; return; }
+  const heard = heardBoards();
+  let pick = toolsPick;
+  if (!BOARDS[pick] && heard.size === 1) pick = [...heard][0];
+  // made again only when something it shows changes (beacons come every few seconds)
+  const key = [lang, pick, [...heard].sort().join(), fws.map((f) => f.slot + ":" + f.crc).join(), busy(), !!info].join("|");
+  if (key === toolsKey) return;
+  toolsKey = key;
+  const order = Object.keys(BOARDS).map(Number).sort((a, b) => (heard.has(b) - heard.has(a)) || a - b);
+  $("toolsTiles").replaceChildren(...order.map((b) => {
+    const tile = el("button", "sec", BOARDS[b].name);
+    tile.setAttribute("aria-pressed", String(b === pick));
+    if (heard.has(b)) tile.appendChild(el("small", "", t("tHeard")));
+    if (storedFor(b)) tile.appendChild(el("small", "ok", t("tStored")));
+    if (b === YOMA) tile.appendChild(el("small", "warn", t("tYoma")));
+    tile.onclick = () => pickTools(b);
+    return tile;
+  }));
+  const panel = $("toolsPanel");
+  if (!BOARDS[pick]) { panel.replaceChildren(el("p", "mut", t("pickNone"))); return; }
+  const parts = [el("h3", "", boardName(pick))];
+  if (pick === YOMA) parts.push(el("div", "msg", t("yomaNote")));
+  const fw = fwFiles(pick), bl = blFile(pick);
+  const boards = Object.keys(BOARDS).map(Number).filter((k) => BOARDS[k].ids.some((id) => BOARDS[pick].ids.includes(id)));
+  for (const x of fw) {
+    const variant = fw.length > 1 ? ` (${t(/without_display/i.test(x.id) ? "vNoDisp" : "vDisp")})` : "";
+    parts.push(toolsRow(t("toolsFw", tools.fw.version) + variant, x.files.dfu, TOOLS + x.files.dfu.local, tools.fw.version, boards, t("dlFw")));
+  }
+  if (bl) {
+    parts.push(toolsRow(t("toolsBl", tools.bl.version), bl.files.radio, `${TOOLS}/api/ldfu/bootloader/${tools.bl.version}/${bl.files.radio.name}`,
+      tools.bl.version, [pick], t("dlBl")));
+    parts.push(el("p", "mut", t("toolsBlHint")));
+  }
+  if (!fw.length && !bl) parts.push(el("p", "mut", t("toolsNoBoard")));
+  panel.replaceChildren(...parts);
+}
+$("toolsReload").onclick = () => loadTools();
+// a file of tools: downloaded, checked (size, SHA-256), unpacked, stored in the updater
+async function fromTools(f, ver, url) {
+  if (busy()) return;
+  setUp({ name: f.name, state: "dl", pct: 0 });
+  try {
+    const u8 = await fetchBytes(url || TOOLS + f.local, (p) => setUp({ pct: p }), f.size);
+    if (f.size && u8.length !== f.size) fail("eSize");
+    if (sha256(u8) !== String(f.sha256).toLowerCase()) fail("eSha");
+    await store(await parseFirmware(f.name, u8));
+  } catch (e) { upFailed(e); }
+}
+
+// ---- a .zip from this device into the updater ----
+$("file").onchange = async () => {
+  const file = $("file").files[0];
+  $("file").value = "";
+  if (!file || busy()) return;
+  setUp({ name: file.name, state: "up", pct: 0 });
+  try { await store(await parseFirmware(file.name, new Uint8Array(await file.arrayBuffer()))); } catch (e) { upFailed(e); }
+};
+
+// ---- storing in the updater (put / w / end, as tools.meshcore.cz/ldfu does over USB and Bluetooth) ----
+async function putPart(kind, bytes, name, base, total) {
+  await request(`put ${kind} ${bytes.length}${name ? " " + name : ""}`, (e) => e.ev === "put");
+  const inflight = [];
+  for (let off = 0; off < bytes.length; off += 512) {
+    const part = bytes.subarray(off, Math.min(off + 512, bytes.length)), done = off + part.length;
+    const p = request(`w ${off} ${b64(part)}`, (e) => e.ev === "w" && e.done === done)
+      .then(() => setUp({ pct: Math.round((100 * (base + done)) / total) }));
+    p.catch(() => {});
+    inflight.push(p);
+    if (inflight.length >= 4) await inflight.shift();
+  }
+  await Promise.all(inflight);
+  return request(`end ${hex8(crc32(bytes))}`, (e) => e.ev === "end", 30000);
+}
+async function store(fw) {
+  setUp({ state: "up", pct: 0 });
+  const total = fw.dat.length + fw.bin.length;
+  await putPart("dat", fw.dat, "", 0, total);
+  const end = await putPart(fw.bl ? "bl" : "bin", fw.bin, cleanName(fw.name), fw.dat.length, total);
+  log(t("upDone", fw.name, end.slot), "ok");
+  setUp({ state: "done", pct: 100, slot: end.slot });
+}
+function upFailed(e) {
+  const msg = e instanceof PageError ? e.message : String(e && e.message || e);
+  log(t("upErr", up ? up.name : "", msg), "bad");
+  setUp({ state: "error", msg });
+}
+let upT = 0;
+function setUp(x) {
+  up = Object.assign(up && !x.name ? up : {}, x);   // a new name starts a new upload (ota flag included)
+  const box = $("up");
+  box.hidden = false;
+  box.className = up.state === "done" ? "ok" : up.state === "error" ? "bad" : "";
+  $("upText").textContent = up.state === "dl" ? t("upDl", up.name, up.pct) : up.state === "up" ? t("upUp", up.name, up.pct)
+    : up.state === "done" ? (up.ota ? t("otaDone", up.name) : t("upDone", up.name, up.slot)) : t("upErr", up.name, up.msg);
+  $("upBarBox").hidden = up.state === "done" || up.state === "error";
+  $("upBar").style.width = (up.pct || 0) + "%";
+  $("upX").hidden = up.state !== "error";
+  clearTimeout(upT);
+  if (up.state === "done") upT = setTimeout(() => { $("up").hidden = true; }, 8000);
+  if (x.state) renderBusy();
+}
+$("upX").onclick = () => { $("up").hidden = true; up = null; renderBusy(); };
+// buttons that wait while the updater works
+function renderBusy() {
+  const b = busy();
+  $("fileBtn").classList.toggle("off", b);
+  renderReps(); renderFws(); renderTools(); renderOta();
+}
+window.addEventListener("beforeunload", (e) => { if (up && (up.state === "dl" || up.state === "up")) { e.preventDefault(); e.returnValue = t("upLeave"); } });
+
+// ---- settings ----
+function renderSettings() {
+  if (info && document.activeElement !== $("freq")) $("freq").value = (info.freq / 1e6).toFixed(3);
+  if (info && document.activeElement !== $("power")) $("power").value = info.power;
+  const m = wifi ? wifi.mode : info && info.wifi ? info.wifi.mode : "auto";
+  if (document.activeElement !== $("wmode")) $("wmode").value = m;
+  if (wifi) {
+    $("wpass").textContent = wifi.pass;
+    $("wdef").hidden = !wifi.default;
+    $("wdef").textContent = t("wdef");
+    $("wdefault").hidden = !wifi.has_default || wifi.default;
+    // the updater counts only with no device on the network; with this page on it, the timer waits
+    const left = wifi.off_in && !wifi.stations ? Math.max(0, wifi.off_in - Math.round((Date.now() - wifi.at) / 1000)) : wifi.off_in;
+    $("wstate").textContent = t("wstate", wifi.stations, left);
+  }
+  if (ble) {
+    $("bstate").textContent = t("bstate", ble.name, ble.bonds, ble.pin);
+    $("bpinBox").hidden = ble.pin === "display";
+    if (document.activeElement !== $("bpin") && ble.pin !== "display") $("bpin").value = ble.pin;
+  }
+}
+$("saveRadio").onclick = () => {
+  const mhz = parseFloat(String($("freq").value).replace(",", "."));
+  const p = parseInt($("power").value, 10);
+  if (info && isFinite(mhz) && Math.round(mhz * 1e6) !== info.freq) send(`freq ${Math.round(mhz * 1e3) * 1000}`);
+  if (info && isFinite(p) && p !== info.power) send(`power ${p}`);
+};
+$("wmode").onchange = () => {
+  const v = $("wmode").value;
+  if (v === "off" && !confirm(t("wOffQ"))) { renderSettings(); return; }
+  send(`wifi mode ${v}`);
+};
+$("wset").onclick = () => {
+  const p = $("wown").value.trim();
+  if (p.length < 8 || p.length > 63 || /[\s"\\]/.test(p) || /[^\x21-\x7e]/.test(p)) return alert(t("wpassBad"));
+  if (confirm(t("wpassQ"))) { if (!own) localStorage.setItem("ldfu.pass", p); send(`wifi pass ${p}`); $("wown").value = ""; }
+};
+$("wnew").onclick = () => { if (confirm(t("wpassQ"))) send("wifi pass new"); };
+$("wdefault").onclick = () => { if (confirm(t("wpassQ"))) send("wifi pass default"); };
+// other networks (hotspot, home Wi-Fi)
+function renderNets() {
+  const s = sta;
+  if (!s) return;
+  $("nstate").textContent = s.state === "up" ? t("nUp", s.ssid, s.ip, s.host, s.rssi) : s.state === "connecting" ? t("nConn", s.ssid)
+    : s.state === "failed" ? t("nFailed") : s.state === "off" ? t("nOff") : t("nNone");
+  $("nsaved").replaceChildren(...(s.nets || []).map((n, i) => {
+    const row = el("div", "fw");
+    const cur = s.state === "up" && s.ssid === n.ssid;
+    const name = el("span", "n", n.ssid);
+    const note = cur ? t("nCur") : n.fail ? (t("nFail")[n.fail] || n.fail) : "";
+    if (note) name.appendChild(el("small", "", note));
+    row.appendChild(el("span", "chip", String(i + 1)));
+    row.appendChild(name);
+    const rm = el("button", "sec small", t("nRm"));
+    rm.onclick = () => { if (confirm(t(cur && !own ? "nRmCurQ" : "nRmQ", n.ssid))) send(`wifi net rm ${i + 1}`); };
+    row.appendChild(rm);
+    return row;
+  }));
+}
+function renderScan() {
+  $("nscan").disabled = scan.state === "running";
+  $("nscanState").textContent = scan.state === "running" ? t("nScanning") : scan.state === "failed" ? t("nScanFail")
+    : scan.state === "done" && !scan.nets.length ? t("nScanNone") : "";
+  $("nfound").replaceChildren(...scan.nets.map((n) => {
+    const b = el("button", "sec small");
+    b.append(el("span", "", (n.open ? "" : "🔒 ") + n.ssid), el("small", "", n.ent ? t("nEnt") : `${n.rssi} dBm`));
+    b.disabled = !!n.ent;
+    b.onclick = () => { $("nssid").value = n.ssid; $("npass").value = ""; if (n.open) $("nadd").focus(); else $("npass").focus(); };
+    return b;
+  }));
+}
+$("nscan").onclick = () => send("wifi scan");
+$("nadd").onclick = () => {
+  const ssid = $("nssid").value, pass = $("npass").value;
+  const len = new TextEncoder().encode(ssid).length;
+  if (len < 1 || len > 32) return alert(t("nBadSsid"));
+  if (pass && !(pass.length >= 8 && pass.length <= 63) && !/^[0-9a-fA-F]{64}$/.test(pass)) return alert(t("nBadPass"));
+  if (sta && (sta.nets || []).length >= (sta.max || 3) && !sta.nets.some((n) => n.ssid === ssid)) return alert(t("nFull"));
+  send(`wifi net add ${encodeURIComponent(ssid)}${pass ? " " + encodeURIComponent(pass) : ""}`);
+  $("npass").value = "";
+};
+$("bpinSet").onclick = () => {
+  const p = $("bpin").value.trim();
+  if (!/^[0-9]{6}$/.test(p)) return alert(t("bpinBad"));
+  send(`ble pin ${p}`);
+};
+$("bforget").onclick = () => { if (confirm(t("bforgetQ"))) send("ble forget"); };
+$("off").onclick = () => { if (!busy() && confirm(t("offQ"))) send("off"); };
+$("clear").onclick = () => { reps.clear(); openId = null; send("clear"); renderReps(); renderTools(); };
+$("abort").onclick = () => send("abort");
+$("jobClose").onclick = () => { job = null; renderJob(); renderReps(); renderBusy(); };
+
+// ---- the updater's own firmware (put ota: its -app.bin) ----
+// version order: 1.1.0rc.5 < 1.1.0 < 1.1.1
+function verKey(v) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:rc\.?(\d+))?/.exec(String(v || ""));
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] === undefined ? 1e9 : Number(m[4])] : null;
+}
+function verNewer(a, b) {
+  const x = verKey(a), y = verKey(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < 4; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
+// the file must be an application image of an updater for this board (the updater checks it too)
+function otaNameOk(name) {
+  return !!info && /-app\.bin$/i.test(name) && name.includes(`-${info.board}-`);
+}
+async function otaFlash(name, bytes) {
+  setUp({ name, state: "up", pct: 0, ota: true });
+  const end = await putPart("ota", bytes, cleanName(name), 0, bytes.length);
+  if (end.kind !== "ota") throw new PageError("end");
+  setUp({ state: "done", pct: 100, ota: true });
+}
+$("otaFile").onchange = async () => {
+  const file = $("otaFile").files[0];
+  $("otaFile").value = "";
+  if (!file || busy() || !info) return;
+  if (!otaNameOk(file.name)) { flash(t("otaBadName")); return; }
+  if (!confirm(t("otaQ", file.name))) return;
+  try { await otaFlash(file.name, new Uint8Array(await file.arrayBuffer())); } catch (e) { upFailed(e); }
+};
+async function loadOtaTools() {
+  if (otaTools.state === "loading" || otaTools.state === "ok") return;
+  otaTools.state = "loading";
+  try {
+    const j = await getJson(TOOLS + "/api/ldfu/updater/updater.json");
+    otaTools.data = j && j.version && Array.isArray(j.boards) ? j : null;
+    otaTools.state = otaTools.data ? "ok" : "net";
+  } catch (e) { otaTools.state = "net"; }
+  renderOta();
+}
+$("otaToolsGo").onclick = async () => {
+  const d = otaTools.data, b = d && info ? d.boards.find((x) => x.id === info.board) : null;
+  const f = b && b.files && b.files.app;
+  if (!f || busy()) return;
+  if (!confirm(t("otaQ", f.name))) return;
+  setUp({ name: f.name, state: "dl", pct: 0, ota: true });
+  try {
+    const u8 = await fetchBytes(`${TOOLS}/api/ldfu/updater/${d.version}/${f.name}`, (p) => setUp({ pct: p }), f.size);
+    if (f.size && u8.length !== f.size) fail("eSize");
+    if (sha256(u8) !== String(f.sha256).toLowerCase()) fail("eSha");
+    await otaFlash(f.name, u8);
+  } catch (e) { upFailed(e); }
+};
+function renderOta() {
+  $("otaVer").textContent = info ? t("otaVer", info.ver, UPDATERS[info.board] || info.board) : "";
+  $("otaHint").textContent = t("otaHint");
+  $("otaFileBtn").classList.toggle("off", busy() || !info);
+  // tools only through another network (the internet); its own Wi-Fi has none
+  if (!own && info && !otaTools.state) loadOtaTools();
+  const d = otaTools.data, b = d && info ? d.boards.find((x) => x.id === info.board) : null;
+  const show = !own && !!info && !!b && !!b.files && !!b.files.app;
+  $("otaTools").hidden = !show;
+  if (!show) return;
+  const newer = verNewer(d.version, info.ver);
+  $("otaToolsText").textContent = newer ? t("otaTools", d.version) : t("otaToolsSame", d.version);
+  $("otaToolsGo").hidden = !newer;
+  $("otaToolsGo").textContent = t("otaToolsGo", d.version);
+  $("otaToolsGo").disabled = busy();
+}
+
+// ---- update history ----
+function renderHist() {
+  const box = $("hist");
+  if (!hist) { box.replaceChildren(); return; }
+  if (!hist.length) { box.replaceChildren(el("p", "mut", t("hNone"))); return; }
+  box.replaceChildren(...hist.map((h) => {
+    const d = el("div");
+    const when = h.t ? new Date(h.t * 1000).toLocaleString(lang === "cs" ? "cs-CZ" : "en-GB") : t("hNoTime");
+    const board = BOARDS[h.board] ? BOARDS[h.board].name : h.board ? `#${h.board}` : "";
+    d.append(el("div", "mut", when),
+      el("div", h.ok ? "ok" : "bad", t("hLine", board, h.id, h.name || (h.type === "bl" ? "bootloader" : "firmware"), h.ok, msgText(h.msg), h.secs || 0)));
+    if (h.rssi || h.rrssi) d.append(el("div", "mut", `↓ ${h.rssi} dBm · ↑ ${h.rrssi} dBm`));
+    return d;
+  }));
+}
+$("histClear").onclick = () => { if (confirm(t("hClearQ"))) send("history clear"); };
+
+// ---- info ----
+function renderInfo() {
+  const rows = [];
+  if (info) {
+    rows.push([t("iVer"), info.ver], [t("iBoard"), UPDATERS[info.board] || info.board],
+      [t("iRadio"), info.radio ? `SX1262${info.fem && info.fem !== "none" ? " + " + info.fem : ""} · ${(info.freq / 1e6).toFixed(3)} MHz · ${info.power} dBm` : t("iRadioBad")]);
+    const b = info.battery && info.battery.mv ? info.battery : null;
+    rows.push([t("iBat"), b ? `${b.pct} % · ${(b.mv / 1000).toFixed(2)} V` : t("iNoBat")]);
+    const s = fwsEnd || info.fw;
+    if (s) rows.push([t("iFw"), t("free", s.free, s.count, s.slots)]);
+  }
+  if (wifi) rows.push([t("iWifi"), t("iWifiOn", wifi.ssid, wifi.ip)]);
+  if (sta && sta.state === "up") rows.push([t("iNet"), `${sta.ssid} · ${sta.ip} · ${sta.host}`]);
+  if (ble) rows.push([t("iBle"), ble.name]);
+  $("infoList").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", String(v))]));
+}
+
+// ---- texts on the page ----
+function applyLang() {
+  document.documentElement.lang = lang;
+  $("lang").textContent = lang === "cs" ? "EN" : "CZ";
+  document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
+  for (const o of $("wmode").options) o.textContent = t("m." + o.value);
+  $("abort").textContent = t("abort");
+  $("jobClose").textContent = t("close");
+  for (const c of cards.values()) c.chipKey = "";
+  renderReps(); renderFws(); renderTools(); renderSettings(); renderNets(); renderScan(); renderJob(); renderInfo(); renderOta(); renderHist(); renderCmd();
+  if (up && !$("up").hidden) setUp({});
+}
+$("lang").onclick = () => { lang = lang === "cs" ? "en" : "cs"; localStorage.setItem("ldfu.lang", lang); applyLang(); };
+
+setInterval(() => { renderReps(); renderSettings(); if (job && !job.done) renderJob(); }, 1000);
+setInterval(() => { if (ws && ws.readyState === 1) { send("wifi"); send("info"); } }, 60000);
+applyLang();
+showTab(tab);
+connect();
+</script>
+</body>
+</html>

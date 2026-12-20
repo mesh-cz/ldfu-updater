@@ -8,7 +8,8 @@
 
 #define MAX_REPEATERS 16
 #define MAX_PLAN      6
-#define BEACON_LEN    23
+#define BEACON_LEN    23   // v1; v2 adds the nonce
+#define BEACON_V2_LEN 31
 
 static scan::Repeater s_rep[MAX_REPEATERS];
 static uint32_t       s_plan[MAX_PLAN];
@@ -49,19 +50,20 @@ static void emit_repeater(const scan::Repeater &r)
 {
   emit("{\"ev\":\"beacon\",\"id\":\"%08lX\",\"board\":%u,\"bl\":\"%lu.%lu.%lu\",\"flags\":%u,"
        "\"rssi\":%d,\"rrssi\":%d,\"freq\":%lu,\"chunk\":%u,\"window\":%u,"
-       "\"susp_crc\":\"%08lX\",\"susp_size\":%lu,\"susp_next\":%u,\"age\":%lu}",
+       "\"susp_crc\":\"%08lX\",\"susp_size\":%lu,\"susp_next\":%u,\"proto\":%u,\"age\":%lu}",
        (unsigned long) r.id, r.board,
        (unsigned long)((r.bl_version >> 16) & 0xFF), (unsigned long)((r.bl_version >> 8) & 0xFF),
        (unsigned long)(r.bl_version & 0xFF), r.flags, r.rssi, r.rssi_remote, (unsigned long) r.freq,
        r.chunk, r.window, (unsigned long) r.susp_crc, (unsigned long) r.susp_size, r.susp_next,
-       (unsigned long)((millis() - r.seen_ms) / 1000));
+       r.proto, (unsigned long)((millis() - r.seen_ms) / 1000));
 }
 
 void scan::handle_frame(const uint8_t *f, size_t len, int8_t rssi)
 {
   if (len < LDFU_HDR_LEN + BEACON_LEN || f[0] != T_BEACON) return;
   const uint8_t *p = f + LDFU_HDR_LEN;
-  if (p[0] != LDFU_PROTOCOL_VERSION) return;
+  uint8_t const proto = p[0];
+  if (proto != 1 && !(proto == 2 && len >= LDFU_HDR_LEN + BEACON_V2_LEN)) return;
 
   uint32_t const id = rd32(f + 2);
   // Same id, else a free slot, else the one heard longest ago.
@@ -91,6 +93,8 @@ void scan::handle_frame(const uint8_t *f, size_t len, int8_t rssi)
   slot->rssi        = rssi;
   slot->freq        = radio::freq();
   slot->seen_ms     = millis();
+  slot->proto       = proto;
+  if (proto >= 2) memcpy(slot->nonce, p + 23, LDFU_NONCE_LEN);
   emit_repeater(*slot);
 }
 

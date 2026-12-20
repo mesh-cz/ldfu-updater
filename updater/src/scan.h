@@ -24,6 +24,8 @@ namespace scan
     uint32_t susp_size;
     uint16_t susp_next;
     uint32_t seen_ms;
+    uint8_t  proto;        // protocol version of the beacon: 1 (LDFU 1.0.x) or 2 (1.1.0+)
+    uint8_t  nonce[8];     // v2: the next START is proven with it (LDFU_NONCE_LEN)
   };
 
   void begin();

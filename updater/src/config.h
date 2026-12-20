@@ -1,4 +1,4 @@
-// LDFU updater: protocol constants (repository LDFU, docs/PROTOCOL.md, version 1).
+// LDFU updater: protocol constants (repository LDFU, docs/PROTOCOL.md, versions 1 and 2).
 #pragma once
 #include <stdint.h>
 
@@ -15,7 +15,9 @@
 #define LDFU_LBT_DBM           (-95.0f)
 
 // Frames (section 2)
-#define LDFU_PROTOCOL_VERSION  1
+#define LDFU_PROTOCOL_VERSION  2       // newest spoken; LDFU 1.0.x bootloaders speak 1
+#define LDFU_NONCE_LEN         8       // v2: beacon / ACK nonce
+#define LDFU_MAC_LEN           16      // v2: START proof
 #define LDFU_HDR_LEN           8
 #define LDFU_MAX_FRAME         255
 #define LDFU_TOKEN_LEN         8
@@ -46,9 +48,11 @@ enum : uint8_t
 // Timing (sections 6.1, 6.2)
 #define LDFU_SCAN_DWELL_MS     4000u
 #define LDFU_ACK_WAIT_MS       300u
-#define LDFU_FINISH_WAIT_MS    3000u   // the repeater computes the CRC32 of the image first
+#define LDFU_FINISH_WAIT_MS    5000u   // the repeater hashes the whole image first (CRC32 v1, SHA-256 v2)
 #define LDFU_START_WAIT_MS     1000u
 #define LDFU_START_TRIES       5
+#define LDFU_START_PATIENCE_MS 30000u  // START answer lost before the erase: the repeater erases up to
+                                       // ~20 s without listening, so keep asking past that
 #define LDFU_POLL_TRIES        10
 #define LDFU_POLL_PAUSE_MS     2000u
 #define LDFU_SESSION_TIMEOUT_MS 60000u

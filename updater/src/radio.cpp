@@ -169,6 +169,30 @@ float radio::rssi_now()
   return s_radio.getRSSI(false);
 }
 
+static void hold_low(int pin)
+{
+  if (pin < 0) return;
+  pinMode(pin, OUTPUT);
+  digitalWrite(pin, LOW);
+  gpio_hold_en((gpio_num_t) pin);
+}
+
+void radio::shutdown()
+{
+  s_radio.standby();
+  s_radio.sleep(false);           // cold sleep: the SX1262 draws well under 1 uA
+  pinMode(PIN_LORA_NSS, OUTPUT);
+  digitalWrite(PIN_LORA_NSS, HIGH);
+  gpio_hold_en((gpio_num_t) PIN_LORA_NSS);   // no stray chip select while asleep
+  hold_low(PIN_LORA_RXEN);
+  hold_low(PIN_LED);
+#if LDFU_FEM_HELTEC_V4
+  hold_low(s_kct ? PIN_KCT_CTX : PIN_GC1109_CPS);
+  hold_low(PIN_FEM_CSD);
+  hold_low(PIN_FEM_POWER);        // front end LDO off
+#endif
+}
+
 const char *radio::fem_name()
 {
 #if LDFU_FEM_HELTEC_V4

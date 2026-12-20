@@ -1,5 +1,6 @@
 #include "util.h"
 #include "ble.h"
+#include "wifi_ap.h"
 
 #include <Arduino.h>
 #include <stdarg.h>
@@ -7,13 +8,14 @@
 
 void emit(const char *fmt, ...)
 {
-  char line[384];
+  char line[512];
   va_list ap;
   va_start(ap, fmt);
   vsnprintf(line, sizeof(line), fmt, ap);
   va_end(ap);
   Serial.println(line);
   ble::send_line(line);
+  wifi::send_line(line);
 }
 
 void emit_error(const char *msg)

@@ -31,6 +31,9 @@
 #define PIN_OLED_RST       21
 #define LDFU_HAS_DISPLAY   1    // built in: the Bluetooth PIN is random and shown on it
 #define LDFU_TX_NOTE       "22 = ~28-30 dBm after the front end"
+#define PIN_VBAT_READ      1    // battery divider (MeshCore heltec_v4: x5.42)
+#define PIN_ADC_CTRL       37   // switches the divider on
+#define ADC_CTRL_ACTIVE    1    // HIGH = measuring
 
 #elif defined(LDFU_BOARD_HELTEC_V3)
 
@@ -53,6 +56,9 @@
 #define PIN_OLED_RST       21
 #define LDFU_HAS_DISPLAY   1
 #define LDFU_TX_NOTE       "22 dBm, no front end"
+#define PIN_VBAT_READ      1
+#define PIN_ADC_CTRL       37
+#define ADC_CTRL_ACTIVE    -1   // depends on the revision: the opposite of the pin's pull at the start
 
 #elif defined(LDFU_BOARD_XIAO_S3_WIO)
 
@@ -75,9 +81,13 @@
 #define PIN_OLED_RST       -1
 #define LDFU_HAS_DISPLAY   0    // the Bluetooth PIN is fixed (default 123456, command ble pin)
 #define LDFU_TX_NOTE       "22 dBm, no front end"
+#define PIN_VBAT_READ      -1   // no battery measurement
+#define PIN_ADC_CTRL       -1
+#define ADC_CTRL_ACTIVE    0
 
 #else
 #error "no board selected: define LDFU_BOARD_HELTEC_V4, LDFU_BOARD_HELTEC_V3 or LDFU_BOARD_XIAO_S3_WIO"
 #endif
 
 #define LDFU_BLE_PIN_DEFAULT 123456u   // boards without a built-in display
+#define LDFU_WIFI_PASS_DEFAULT "1234567890"   // Wi-Fi on boards without a display, until `wifi pass` changes it
