@@ -2,6 +2,7 @@
 #include "app.h"
 #include "ble.h"
 #include "config.h"
+#include "lang.h"
 #include "logo.h"
 #include "power.h"
 #include "scan.h"
@@ -29,6 +30,8 @@
 #define UI_IDLE_MS     20000u    // menu, info, a question: closed after this long without a press
 #define CONNECT_MS     120000u   // the QR codes stay this long without a press
 #define MENU_ROWS      5
+#define LDFU_SUBTITLE  "Radio DFU"   // under "LDFU" on the logo (firmware over the radio, GFSK)
+#define LDFU_PROJECT   "github.com/mesh-cz"
 
 namespace
 {
@@ -48,11 +51,14 @@ namespace
   Qr      *s_qr_target;
 
   // Menu and the screens it opens (button: short = next, held = choose)
-  enum Ui : uint8_t { UI_NONE, UI_MENU, UI_CONNECT1, UI_CONNECT2, UI_NET, UI_INFO, UI_ASK_OFF, UI_ASK_FORGET };
+  enum Ui : uint8_t { UI_NONE, UI_MENU, UI_CONNECT1, UI_CONNECT2, UI_NET, UI_INFO, UI_ASK_OFF, UI_ASK_FORGET, UI_LANG };
   Ui       s_ui;
   uint32_t s_ui_ms;              // the last press
   int      s_sel, s_top;         // menu item chosen, first one shown
-  enum Item : uint8_t { IT_WIFI, IT_CONNECT, IT_NET, IT_MODE, IT_POWER, IT_INFO, IT_FORGET, IT_OFF, IT_BACK, IT_COUNT };
+  int      s_lang_sel;           // the language picker: the language marked
+  bool     s_lang_first;         // ... opened by the first start (never chosen yet)
+  bool     s_lang_asked;         // ... once a start
+  enum Item : uint8_t { IT_WIFI, IT_CONNECT, IT_NET, IT_MODE, IT_POWER, IT_LANG, IT_INFO, IT_FORGET, IT_OFF, IT_BACK, IT_COUNT };
   const int8_t POWERS[] = { 22, 14, 5 };   // the menu goes round these
   uint32_t s_splash_until;
   uint32_t s_usb_ms;
@@ -75,7 +81,8 @@ namespace
   uint32_t s_data_ms;            // first data progress (0: none yet)
   uint32_t s_data_base;          // chunks already there at that moment (resume)
   bool     s_res_ok;
-  char     s_res_msg[64];
+  char     s_res_msg[64];         // a message without a translation, as it came (3 lines of 21 at most)
+  Txt      s_res_txt = T_COUNT;   // the translated one (result_id), looked up before s_res_msg cuts it
   uint32_t s_res_ms;
   uint32_t s_res_secs;           // duration of the session
   uint32_t s_res_bps;            // average data rate, bytes/s
@@ -97,7 +104,7 @@ namespace
     static const char *const names[] = { nullptr, "T114", "RAK4631", "XIAO", "XIAO Sns", "ProMicro",
                                          "YomaMesh", "AlbaMesh", "SenseCAP" };
     if (b < sizeof(names) / sizeof(names[0]) && names[b]) return names[b];
-    snprintf(buf, cap, "deska %u", (unsigned) b);
+    snprintf(buf, cap, tr(T_BOARD_N), (unsigned) b);
     return buf;
   }
 
@@ -163,31 +170,35 @@ namespace
     }
   }
 
-  // Session messages (session.cpp, English) in short Czech for the screen; others as they are
-  const char *result_text(const char *m)
+  // The message the own firmware update ends with (ota_progress)
+  const char *const OTA_DONE_MSG = "updater restarts";
+
+  // Session messages (session.cpp, English) in short words of the display language: their text, or T_COUNT
+  Txt result_id(const char *m)
   {
-    static const char *const map[][2] = {
-      { "image accepted, the application starts", "Firmware prijat, repeater startuje." },
-      { "no answer to FINISH and no more beacons: probably updated", "Bez potvrzeni, ale repeater uz nevysila: nejspis hotovo." },
-      { "no answer to FINISH, the repeater still beacons", "Repeater neprijal obraz (stale vysila beacon)." },
-      { "cancelled", "Zruseno." },
-      { "no answer to START", "Repeater neodpovida (START)." },
-      { "no answer after the erase", "Repeater neodpovida po mazani." },
-      { "repeater lost (no acknowledgement for 60 s)", "Spojeni ztraceno (60 s bez potvrzeni)." },
-      { "BAD_TOKEN", "Spatny token." },
-      { "BAD_CRC", "Chyba CRC obrazu." },
-      { "INVALID_IMAGE", "Neplatny obraz pro tuto desku." },
-      { "TOO_LARGE", "Firmware je moc velky." },
-      { "no firmware stored", "Firmware neni v updateru." },
-      { "Updater se restartuje", "Novy firmware zapsan, updater se restartuje." },
-      { "end: CRC32 mismatch", "Chyba CRC souboru." },
-      { "end: incomplete", "Soubor neprisel cely." },
-      { "put ota: not an updater image for this board (" LDFU_BOARD_ID ")", "Soubor neni updater pro tuto desku." },
-      { "put ota: not an application image (use the -app.bin file, not merged.bin)", "Spatny soubor: pouzijte -app.bin." },
+    static const struct { const char *msg; Txt t; } map[] = {
+      { "image accepted, the application starts", T_R_ACCEPTED },
+      { "no answer to FINISH and no more beacons: probably updated", T_R_SILENT },
+      { "no answer to FINISH, the repeater still beacons", T_R_REJECTED },
+      { "cancelled", T_R_CANCELLED },
+      { "no answer to START", T_R_NO_START },
+      { "no answer after the erase", T_R_NO_ERASE },
+      { "repeater lost (no acknowledgement for 60 s)", T_R_LOST },
+      { "BAD_TOKEN", T_R_BAD_TOKEN },
+      { "BAD_CRC", T_R_BAD_CRC },
+      { "INVALID_IMAGE", T_R_INVALID },
+      { "TOO_LARGE", T_R_TOO_LARGE },
+      { "no firmware stored", T_R_NO_FW },
+      { OTA_DONE_MSG, T_R_RESTART },
+      { "end: CRC32 mismatch", T_R_FILE_CRC },
+      { "end: incomplete", T_R_FILE_PART },
+      { "put ota: not an updater image for this board (" LDFU_BOARD_ID ")", T_R_NOT_UPDATER },
+      { "put ota: not an application image (use the -app.bin file, not merged.bin)", T_R_NOT_APP },
     };
-    for (auto &e : map) if (!strcmp(m, e[0])) return e[1];
-    return m;
+    for (auto &e : map) if (!strcmp(m, e.msg)) return e.t;
+    return T_COUNT;
   }
+  const char *result_text() { return s_res_txt < T_COUNT ? tr(s_res_txt) : s_res_msg; }
 
   void big_mark(int16_t x, int16_t y, bool ok)
   {
@@ -221,6 +232,7 @@ namespace
     char line[22];
     snprintf(line, sizeof(line), "updater v%s", LDFU_UPDATER_VERSION);
     line[14] = 0;                                   // the space right of the mast: 14 characters
+    text_at(42 + (83 - ((int16_t) strlen(LDFU_SUBTITLE) * 6 - 1)) / 2, 40, LDFU_SUBTITLE);
     int16_t const w = (int16_t) strlen(line) * 6 - 1;
     text_at(42 + (83 - w) / 2, 52, line);
   }
@@ -257,9 +269,9 @@ namespace
   void draw_pairing(uint32_t pin)
   {
     icon(0, 0, ICON_BT);
-    text_at(11, 0, "Parovani Bluetooth");
+    text_at(11, 0, tr(T_PAIR_TITLE));
     s_oled.drawFastHLine(0, 9, 128, SSD1306_WHITE);
-    text_at(0, 14, "PIN do telefonu/PC:");
+    text_at(0, 14, tr(T_PAIR_PIN));
     char text[8];
     snprintf(text, sizeof(text), "%06lu", (unsigned long) pin);
     s_oled.setTextSize(3);
@@ -271,15 +283,15 @@ namespace
   void draw_pair_failed()
   {
     icon(0, 0, ICON_BT);
-    text_at(11, 0, "Parovani Bluetooth");
+    text_at(11, 0, tr(T_PAIR_TITLE));
     s_oled.drawFastHLine(0, 9, 128, SSD1306_WHITE);
     big_mark(0, 16, false);
     s_oled.setTextSize(2);
     s_oled.setCursor(32, 21);
-    s_oled.print("SELHALO");
+    s_oled.print(tr(T_PAIR_FAILED));
     s_oled.setTextSize(1);
-    text_at(0, 46, "Spatny PIN nebo");
-    text_at(0, 55, "zruseno. Zkus znovu.");
+    text_at(0, 46, tr(T_PAIR_FAIL1));
+    text_at(0, 55, tr(T_PAIR_FAIL2));
   }
 
   void qr_take(esp_qrcode_handle_t q)
@@ -371,7 +383,7 @@ namespace
 
   const char *mode_text(wifi::Mode m)
   {
-    return m == wifi::MODE_ON ? "vzdy" : m == wifi::MODE_OFF ? "vyp" : "auto";
+    return tr(m == wifi::MODE_ON ? T_MODE_ON : m == wifi::MODE_OFF ? T_MODE_OFF : T_MODE_AUTO);
   }
 
   void item_text(int i, char *out, size_t cap)
@@ -379,27 +391,28 @@ namespace
     switch (i)
     {
       case IT_WIFI:
-        if (!wifi::active()) strlcpy(out, "Wi-Fi: VYP", cap);
-        else if (wifi::off_in_s()) snprintf(out, cap, "Wi-Fi: ZAP   %lu min", (unsigned long)((wifi::off_in_s() + 59) / 60));
-        else strlcpy(out, "Wi-Fi: ZAP", cap);
+        if (!wifi::active()) strlcpy(out, tr(T_IT_WIFI_OFF), cap);
+        else if (wifi::off_in_s()) snprintf(out, cap, tr(T_IT_WIFI_ON_MIN), (unsigned long)((wifi::off_in_s() + 59) / 60));
+        else strlcpy(out, tr(T_IT_WIFI_ON), cap);
         break;
-      case IT_CONNECT: strlcpy(out, "Pripojit telefon", cap); break;
+      case IT_CONNECT: strlcpy(out, tr(T_IT_CONNECT), cap); break;
       case IT_NET:
         switch (wifi::sta_state())
         {
-          case wifi::STA_UP:         snprintf(out, cap, "Sit: %s", wifi::sta_ssid()); break;
-          case wifi::STA_CONNECTING: strlcpy(out, "Sit: pripojuji", cap); break;
-          case wifi::STA_FAILED:     strlcpy(out, "Sit: nepripojeno", cap); break;
-          case wifi::STA_NONE:       strlcpy(out, "Sit: zadna", cap); break;
-          default:                   strlcpy(out, "Sit: Wi-Fi VYP", cap); break;
+          case wifi::STA_UP:         snprintf(out, cap, tr(T_IT_NET_UP), wifi::sta_ssid()); break;
+          case wifi::STA_CONNECTING: strlcpy(out, tr(T_IT_NET_JOINING), cap); break;
+          case wifi::STA_FAILED:     strlcpy(out, tr(T_IT_NET_FAILED), cap); break;
+          case wifi::STA_NONE:       strlcpy(out, tr(T_IT_NET_NONE), cap); break;
+          default:                   strlcpy(out, tr(T_IT_NET_WIFI_OFF), cap); break;
         }
         break;
-      case IT_MODE:    snprintf(out, cap, "Po startu: %s", mode_text(wifi::mode())); break;
-      case IT_POWER:   snprintf(out, cap, "Vykon: %d dBm", app_power()); break;
-      case IT_INFO:    strlcpy(out, "Baterie a info", cap); break;
-      case IT_FORGET:  strlcpy(out, "BT: zapomenout", cap); break;
-      case IT_OFF:     strlcpy(out, "Vypnout (uspat)", cap); break;
-      default:         strlcpy(out, "Zpet", cap); break;
+      case IT_MODE:    snprintf(out, cap, tr(T_IT_MODE), mode_text(wifi::mode())); break;
+      case IT_POWER:   snprintf(out, cap, tr(T_IT_POWER), app_power()); break;
+      case IT_LANG:    strlcpy(out, tr(T_IT_LANG), cap); break;
+      case IT_INFO:    strlcpy(out, tr(T_IT_INFO), cap); break;
+      case IT_FORGET:  strlcpy(out, tr(T_IT_FORGET), cap); break;
+      case IT_OFF:     strlcpy(out, tr(T_IT_OFF), cap); break;
+      default:         strlcpy(out, tr(T_IT_BACK), cap); break;
     }
   }
 
@@ -434,14 +447,14 @@ namespace
   {
     int16_t const tx = draw_qr(s_qr_wifi, 0, 0, 62, 64) ? 66 : 0;
     size_t const cols = (size_t)((128 - tx + 1) / 6);
-    text_cut(tx, 0, "1/2 Wi-Fi", 0, cols);
+    text_cut(tx, 0, tr(T_C1_TITLE), 0, cols);
     s_oled.drawFastHLine(tx, 9, 128 - tx, SSD1306_WHITE);
     text_cut(tx, 12, wifi::ssid(), 0, cols);
-    text_cut(tx, 24, "Heslo:", 0, cols);
+    text_cut(tx, 24, tr(T_PASSWORD), 0, cols);
     text_cut(tx, 34, wifi::password(), 0, cols);
     if (strlen(wifi::password()) > cols) text_cut(tx, 43, wifi::password(), cols, cols);
-    else text_cut(tx, 47, "Kratce=dal", 0, cols);
-    text_cut(tx, 56, "Drz=zavrit", 0, cols);
+    else text_cut(tx, 47, tr(T_HINT_NEXT), 0, cols);
+    text_cut(tx, 56, tr(T_HINT_CLOSE), 0, cols);
   }
 
   // Connect a phone 2/2: open the page (QR, address)
@@ -451,12 +464,12 @@ namespace
     snprintf(url, sizeof(url), "http://%s", wifi::ip());
     int16_t const tx = draw_qr(s_qr_url, 0, 0, 54, 54) ? 59 : 0;
     size_t const cols = (size_t)((128 - tx + 1) / 6);
-    text_cut(tx, 0, "2/2 Stranka", 0, cols);
+    text_cut(tx, 0, tr(T_C2_TITLE), 0, cols);
     s_oled.drawFastHLine(tx, 9, 128 - tx, SSD1306_WHITE);
-    text_cut(tx, 12, "Naskenuj,", 0, cols);
-    text_cut(tx, 22, "nebo zadej", 0, cols);
-    text_cut(tx, 32, "adresu:", 0, cols);
-    text_cut(tx, 44, "Drz=zavrit", 0, cols);
+    text_cut(tx, 12, tr(T_C2_L1), 0, cols);
+    text_cut(tx, 22, tr(T_C2_L2), 0, cols);
+    text_cut(tx, 32, tr(T_C2_L3), 0, cols);
+    text_cut(tx, 44, tr(T_HINT_CLOSE), 0, cols);
     text_at(4, 56, url);
   }
 
@@ -468,64 +481,63 @@ namespace
     {
       int16_t const tx = draw_qr(s_qr_net, 0, 0, 54, 54) ? 59 : 0;
       size_t const cols = (size_t)((128 - tx + 1) / 6);
-      text_cut(tx, 0, "Wi-Fi sit", 0, cols);
+      text_cut(tx, 0, tr(T_NET_TITLE), 0, cols);
       s_oled.drawFastHLine(tx, 9, 128 - tx, SSD1306_WHITE);
       text_cut(tx, 12, wifi::sta_ssid(), 0, cols);
       snprintf(line, sizeof(line), "%d dBm", wifi::sta_rssi());
       text_cut(tx, 22, line, 0, cols);
-      text_cut(tx, 32, "Heslo jako", 0, cols);
-      text_cut(tx, 41, "Wi-Fi LDFU", 0, cols);
+      text_cut(tx, 32, tr(T_NET_PASS1), 0, cols);
+      text_cut(tx, 41, tr(T_NET_PASS2), 0, cols);
       snprintf(line, sizeof(line), "http://%s", wifi::sta_ip());
       text_cut(0, 56, line, 0, 21);
       return;
     }
-    text_at(0, 0, "Wi-Fi sit");
+    text_at(0, 0, tr(T_NET_TITLE));
     s_oled.drawFastHLine(0, 9, 128, SSD1306_WHITE);
     switch (wifi::sta_state())
     {
       case wifi::STA_CONNECTING:
-        text_at(0, 14, "Pripojuji k:");
+        text_at(0, 14, tr(T_NET_JOINING));
         text_cut(0, 24, wifi::sta_ssid(), 0, 21);
         break;
       case wifi::STA_FAILED:
-        text_at(0, 14, "Nepripojeno, zkusim");
-        text_at(0, 24, "znovu za chvili.");
+        text_at(0, 14, tr(T_NET_FAILED1));
+        text_at(0, 24, tr(T_NET_FAILED2));
         break;
       case wifi::STA_NONE:
-        text_at(0, 14, "Zadna ulozena sit.");
-        text_at(0, 24, "Pridej ji na strance");
-        text_at(0, 34, "updateru: Nastaveni.");
+        text_at(0, 14, tr(T_NET_NONE1));
+        text_at(0, 24, tr(T_NET_NONE2));
+        text_at(0, 34, tr(T_NET_NONE3));
         break;
       default:
-        text_at(0, 14, "Wi-Fi je vypnuta.");
+        text_at(0, 14, tr(T_NET_WIFI_OFF));
         break;
     }
     snprintf(line, sizeof(line), "%s.local", wifi::host());
     text_cut(0, 46, line, 0, 21);
-    text_at(0, 56, "Stisk = zpet");
+    text_at(0, 56, tr(T_PRESS_BACK));
   }
 
   void draw_info()
   {
-    text_at(0, 0, "Baterie a info");
+    text_at(0, 0, tr(T_IT_INFO));
     s_oled.drawFastHLine(0, 9, 128, SSD1306_WHITE);
     char line[48];
     uint16_t const mv = power::battery_mv();
-    if (mv) snprintf(line, sizeof(line), "Baterie %u.%02u V  %d %%", mv / 1000, (mv % 1000) / 10, power::battery_pct());
-    else strlcpy(line, power::has_battery() ? "Baterie: neni" : "Baterie: nemeri", sizeof(line));
+    if (mv) snprintf(line, sizeof(line), tr(T_INFO_BATT), mv / 1000, (mv % 1000) / 10, power::battery_pct());
+    else strlcpy(line, tr(power::has_battery() ? T_INFO_NO_BATT : T_INFO_NOT_READ), sizeof(line));
     text_cut(0, 12, line, 0, 21);
-    snprintf(line, sizeof(line), "Updater v%s", LDFU_UPDATER_VERSION);
+    snprintf(line, sizeof(line), "v%s %s", LDFU_UPDATER_VERSION, LDFU_BOARD_NAME);
     text_cut(0, 21, line, 0, 21);
-    snprintf(line, sizeof(line), "Deska %s", LDFU_BOARD_NAME);
-    text_cut(0, 30, line, 0, 21);
-    snprintf(line, sizeof(line), "BT %s  %d sp.", ble::name(), ble::bonds());
+    text_cut(0, 30, LDFU_PROJECT, 0, 21);
+    snprintf(line, sizeof(line), tr(T_INFO_BT), ble::name(), ble::bonds());
     text_cut(0, 39, line, 0, 21);
-    if (!wifi::active()) strlcpy(line, "Wi-Fi vypnuta", sizeof(line));
-    else if (wifi::off_in_s()) snprintf(line, sizeof(line), "Wi-Fi %d zar.  %lu min", wifi::stations(), (unsigned long)((wifi::off_in_s() + 59) / 60));
-    else snprintf(line, sizeof(line), "Wi-Fi %d zar.", wifi::stations());
+    if (!wifi::active()) strlcpy(line, tr(T_INFO_WIFI_OFF), sizeof(line));
+    else if (wifi::off_in_s()) snprintf(line, sizeof(line), tr(T_INFO_WIFI_MIN), wifi::stations(), (unsigned long)((wifi::off_in_s() + 59) / 60));
+    else snprintf(line, sizeof(line), tr(T_INFO_WIFI), wifi::stations());
     text_cut(0, 48, line, 0, 21);
     uint32_t const kb = store::free_bytes() / 1024;
-    snprintf(line, sizeof(line), "FW %d/%d  volno %lu.%lu MB", store::count(), STORE_SLOTS, (unsigned long)(kb / 1024),
+    snprintf(line, sizeof(line), tr(T_INFO_FW), store::count(), STORE_SLOTS, (unsigned long)(kb / 1024),
              (unsigned long)(kb % 1024 * 10 / 1024));
     text_cut(0, 57, line, 0, 21);
   }
@@ -541,7 +553,30 @@ namespace
     s_oled.setTextColor(SSD1306_BLACK);
     text_at(2, 44, yes);
     s_oled.setTextColor(SSD1306_WHITE);
-    text_at(0, 56, "Kratce = zpet");
+    text_at(0, 56, tr(T_ASK_BACK));
+  }
+
+  // Language: every language in its own name, the one in use marked (also at the first start)
+  void draw_lang()
+  {
+    text_at(0, 0, tr(T_IT_LANG));
+    s_oled.drawFastHLine(0, 9, 128, SSD1306_WHITE);
+    // five rows of 9 px (y 11..54), the hint on the last line
+    for (int i = 0; i < lang::COUNT && i < 5; i++)
+    {
+      int16_t const y = 11 + 9 * i;
+      char line[24];
+      snprintf(line, sizeof(line), "%c %s", i == (int) lang::get() ? '*' : ' ', lang::name((lang::Id) i));
+      if (i == s_lang_sel)
+      {
+        s_oled.fillRect(0, y - 1, 128, 9, SSD1306_WHITE);
+        s_oled.setTextColor(SSD1306_BLACK);
+        text_at(2, y, line);
+        s_oled.setTextColor(SSD1306_WHITE);
+      }
+      else text_at(2, y, line);
+    }
+    text_at(0, 56, tr(T_LANG_HINT));
   }
 
   void draw_ui()
@@ -553,11 +588,12 @@ namespace
       case UI_CONNECT2: draw_connect2(); break;
       case UI_NET:      draw_net(); break;
       case UI_INFO:     draw_info(); break;
+      case UI_LANG:     draw_lang(); break;
       case UI_ASK_OFF:
-        draw_ask("Vypnout (uspat)", "Updater se uspi", "(Wi-Fi, Bluetooth,", "radio i displej vyp.)", "Podrz 1 s = VYPNOUT");
+        draw_ask(tr(T_IT_OFF), tr(T_OFF1), tr(T_OFF2), tr(T_OFF3), tr(T_OFF_YES));
         break;
       case UI_ASK_FORGET:
-        draw_ask("BT: zapomenout", "Smaze vsechna", "sparovana zarizeni", "(prohlizece, PC).", "Podrz 1 s = SMAZAT");
+        draw_ask(tr(T_IT_FORGET), tr(T_FORGET1), tr(T_FORGET2), tr(T_FORGET3), tr(T_FORGET_YES));
         break;
       default: break;
     }
@@ -602,6 +638,11 @@ namespace
         app_set_power(POWERS[i < sizeof(POWERS) ? (i + 1) % sizeof(POWERS) : 0]);
         break;
       }
+      case IT_LANG:
+        s_lang_sel = lang::get();
+        s_lang_first = false;
+        open_ui(UI_LANG);
+        break;
       case IT_INFO:   open_ui(UI_INFO); break;
       case IT_FORGET: open_ui(UI_ASK_FORGET); break;
       case IT_OFF:    open_ui(UI_ASK_OFF); break;
@@ -617,8 +658,8 @@ namespace
     size_t const n = scan::recent(rep, LIST_ROWS);
     if (!n)
     {
-      text_at(0, 22, "Zadny repeater.");
-      text_at(0, 34, "Na repeateru zadej");
+      text_at(0, 22, tr(T_IDLE_NONE));
+      text_at(0, 34, tr(T_IDLE_HINT));
       text_at(0, 44, "start ldfu ota");
       return;
     }
@@ -657,7 +698,7 @@ namespace
     big_mark(0, 13, s_res_ok);
     s_oled.setTextSize(2);
     s_oled.setCursor(32, 18);
-    s_oled.print(s_res_ok ? "HOTOVO" : "CHYBA");
+    s_oled.print(tr(s_res_ok ? T_RES_DONE : T_RES_ERROR));
     s_oled.setTextSize(1);
     char line[24];
     if (s_res_ok && s_res_bps)
@@ -665,9 +706,9 @@ namespace
       snprintf(line, sizeof(line), "%lu:%02lu  %lu.%lu kB/s", (unsigned long)(s_res_secs / 60), (unsigned long)(s_res_secs % 60),
                (unsigned long)(s_res_bps / 1000), (unsigned long)(s_res_bps / 100 % 10));
       text_at(0, 39, line);
-      wrapped(48, result_text(s_res_msg), 2);
+      wrapped(48, result_text(), 2);
     }
-    else wrapped(39, result_text(s_res_msg), 3);
+    else wrapped(39, result_text(), 3);
   }
 
   void draw_session()
@@ -694,7 +735,7 @@ namespace
       if (bps)
       {
         uint32_t const left = (uint32_t)((uint64_t)(s_total - s_base) * LDFU_CHUNK_LEN / bps);
-        snprintf(line, sizeof(line), "zbyva %lu:%02lu", (unsigned long)(left / 60), (unsigned long)(left % 60));
+        snprintf(line, sizeof(line), tr(T_LEFT), (unsigned long)(left / 60), (unsigned long)(left % 60));
         text_right(127, 30, line);
       }
     }
@@ -817,6 +858,12 @@ void display::button(bool held)
     case UI_CONNECT2: open_ui(held ? UI_NONE : UI_CONNECT1); break;
     case UI_NET:      open_ui(UI_MENU); break;
     case UI_INFO:     open_ui(UI_MENU); break;
+    case UI_LANG:
+      if (!held) { s_lang_sel = (s_lang_sel + 1) % lang::COUNT; break; }
+      app_set_lang((lang::Id) s_lang_sel);
+      open_ui(s_lang_first ? UI_NONE : UI_MENU);
+      s_lang_first = false;
+      break;
     case UI_ASK_OFF:
       if (held) power::off("menu");
       open_ui(UI_MENU);
@@ -826,6 +873,14 @@ void display::button(bool held)
       open_ui(UI_MENU);
       break;
   }
+}
+
+void display::lang_changed()
+{
+  if (!s_ok) return;
+  if (s_ui == UI_LANG && s_lang_first) s_ui = UI_NONE;   // chosen on a page: the question is answered
+  s_lang_sel = lang::get();
+  wake();
 }
 
 void display::wifi_changed(bool show)
@@ -842,16 +897,16 @@ void display::off_screen(bool low_battery)
   s_oled.clearDisplay();
   s_oled.setTextSize(1);
   s_oled.setTextColor(SSD1306_WHITE);
-  text_at(0, 0, low_battery ? "Slaba baterie" : "Vypinam...");
+  text_at(0, 0, tr(low_battery ? T_OFF_LOW : T_OFF_NOW));
   s_oled.drawFastHLine(0, 9, 128, SSD1306_WHITE);
-  text_at(0, 16, "Zapnete tlacitkem");
+  text_at(0, 16, tr(T_OFF_TURN_ON));
   s_oled.setTextSize(2);
   s_oled.setCursor(0, 28);
   s_oled.print("RST");
   s_oled.setTextSize(1);
-  text_at(40, 32, "(vedle PRG)");
-  text_at(0, 48, low_battery ? "Nabijte baterii." : "Displej za 3 s");
-  if (!low_battery) text_at(0, 56, "zhasne.");
+  text_at(40, 32, tr(T_OFF_NEXT_PRG));
+  text_at(0, 48, tr(low_battery ? T_OFF_CHARGE : T_OFF_DARK1));
+  if (!low_battery) text_at(0, 56, tr(T_OFF_DARK2));
   screen_on(true);
   s_oled.display();
   delay(3000);
@@ -878,7 +933,8 @@ void display::task()
   if (s_ui != UI_NONE)
   {
     bool const qr = s_ui == UI_CONNECT1 || s_ui == UI_CONNECT2 || s_ui == UI_NET;
-    if ((qr && !won) || s_mode != IDLE || millis() - s_ui_ms > (qr ? CONNECT_MS : UI_IDLE_MS)) { s_ui = UI_NONE; s_dirty = true; }
+    bool const slow = qr || (s_ui == UI_LANG && s_lang_first);   // the first start: as long as the QR codes
+    if ((qr && !won) || s_mode != IDLE || millis() - s_ui_ms > (slow ? CONNECT_MS : UI_IDLE_MS)) { s_ui = UI_NONE; s_dirty = true; }
     else s_active_ms = millis();   // stays lit while open
   }
 
@@ -891,6 +947,18 @@ void display::task()
 
   if (s_mode == RESULT && millis() - s_res_ms > DONE_SHOW_MS) { s_mode = IDLE; s_dirty = true; }
   if (s_splash_until && millis() >= s_splash_until) { s_splash_until = 0; s_dirty = true; }
+  // the first start (no language chosen yet): ask once the logo is gone
+  if (!s_splash_until && !s_lang_asked && s_mode == IDLE && s_ui == UI_NONE && !pairing)
+  {
+    s_lang_asked = true;
+    if (!lang::chosen())
+    {
+      s_lang_sel = lang::get();
+      s_lang_first = true;
+      open_ui(UI_LANG);
+      wake();
+    }
+  }
 
   if (!pairing && millis() - s_active_ms > SLEEP_MS) { screen_on(false); return; }
   screen_on(true);
@@ -900,12 +968,12 @@ void display::task()
 void display::session_start(uint32_t id, uint32_t freq, uint32_t total, const char *fw_name)
 {
   (void) freq;
-  strlcpy(s_fw_name, fw_name && *fw_name ? fw_name : "(bez nazvu)", sizeof(s_fw_name));
+  strlcpy(s_fw_name, fw_name && *fw_name ? fw_name : tr(T_NO_NAME), sizeof(s_fw_name));
   s_mode = SESSION;
   s_id = id;
   const scan::Repeater *r = scan::find(id);
   s_board = r ? r->board : 0;
-  strlcpy(s_stage, "Spojeni...", sizeof(s_stage));
+  strlcpy(s_stage, tr(T_ST_CONNECT), sizeof(s_stage));
   s_base = 0;
   s_total = total;
   s_rssi = s_rrssi = 0;
@@ -921,10 +989,10 @@ void display::session_start(uint32_t id, uint32_t freq, uint32_t total, const ch
 
 void display::session_progress(const char *stage, uint32_t base, uint32_t total, int rssi, int rrssi, uint32_t hold_ms)
 {
-  if (!strcmp(stage, "erase")) snprintf(s_stage, sizeof(s_stage), "1/3 Mazani ~%lu s", (unsigned long)((hold_ms + 999) / 1000));
-  else if (!strcmp(stage, "data")) strlcpy(s_stage, "2/3 Prenos dat", sizeof(s_stage));
-  else if (!strcmp(stage, "finish")) strlcpy(s_stage, "3/3 Kontrola obrazu", sizeof(s_stage));
-  else strlcpy(s_stage, "Spojeni...", sizeof(s_stage));
+  if (!strcmp(stage, "erase")) snprintf(s_stage, sizeof(s_stage), tr(T_ST_ERASE), (unsigned long)((hold_ms + 999) / 1000));
+  else if (!strcmp(stage, "data")) strlcpy(s_stage, tr(T_ST_DATA), sizeof(s_stage));
+  else if (!strcmp(stage, "finish")) strlcpy(s_stage, tr(T_ST_FINISH), sizeof(s_stage));
+  else strlcpy(s_stage, tr(T_ST_CONNECT), sizeof(s_stage));
   if (!strcmp(stage, "data") && !s_data_ms) { s_data_ms = millis(); s_data_base = base; }
   s_base = base;
   s_total = total;
@@ -940,6 +1008,7 @@ void display::session_done(bool ok, const char *msg)
 {
   s_mode = RESULT;
   s_res_ok = ok;
+  s_res_txt = result_id(msg);   // before the copy: longer messages do not fit s_res_msg
   strlcpy(s_res_msg, msg, sizeof(s_res_msg));
   s_res_ms = millis();
   s_res_secs = (millis() - s_t0) / 1000;
@@ -963,14 +1032,14 @@ void display::ota_progress(uint32_t done, uint32_t total, const char *err)
   uint32_t const chunks = (total + LDFU_CHUNK_LEN - 1) / LDFU_CHUNK_LEN;
   if (done == 0)
   {
-    session_start(0, 0, chunks, "Firmware updateru");
+    session_start(0, 0, chunks, tr(T_OTA_NAME));
     s_board = 0;
-    strlcpy(s_stage, "Aktualizace updateru", sizeof(s_stage));
+    strlcpy(s_stage, tr(T_OTA_STAGE), sizeof(s_stage));
     s_data_ms = millis();
     s_data_base = 0;
     return;
   }
-  if (done >= total) { session_done(true, "Updater se restartuje"); return; }
+  if (done >= total) { session_done(true, OTA_DONE_MSG); return; }
   s_base = done / LDFU_CHUNK_LEN;
   if (!s_ok) return;
   s_active_ms = millis();

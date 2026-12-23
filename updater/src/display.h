@@ -8,9 +8,10 @@
 // press goes to the next item, a press held 1 s chooses it. Items: Wi-Fi on/off,
 // connect a phone (QR to join the network, QR to open the page), another
 // network (hotspot, home Wi-Fi: name, address, QR of the page there), Wi-Fi after
-// the start, power, battery and info, forget Bluetooth devices, power off.
-// Turns off after 2 minutes without activity. Text without diacritics (the
-// built-in font).
+// the start, power, language, battery and info, forget Bluetooth devices, power
+// off. The first start (no language chosen yet) asks for the language. Texts in
+// texts.h (lang.h), without diacritics (the built-in font). Turns off after 2
+// minutes without activity.
 #pragma once
 #include <stdint.h>
 
@@ -25,6 +26,7 @@ namespace display
   bool present();                                 // a display was found (the menu works)
   void button(bool held);                         // a press: short, or held 1 s
   void wifi_changed(bool show);                   // Wi-Fi on/off or new password; show: the QR codes to connect
+  void lang_changed();                            // the language was set (command lang): redraw, the question answered
   void off_screen(bool low_battery);              // before power off: "press RST" for 3 s, then dark
 
   // Update session (session.cpp)

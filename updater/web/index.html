@@ -10,13 +10,16 @@
      WebSocket /ws: one command line per message, the answers as JSON lines (in
      binary messages; a line may span two). tools/embed_web.py packs it.
      Tabs: Update (#update), Firmware (#firmware), Settings (#settings), Info (#info).
+     The site (the updater's "site" setting, SITES below): ldfu.eu (MeshCore +
+     LDFU) or tools.meshcore.cz (MeshCore Czech); the texts name it as {site},
+     its web tool as {tool} and its repeater firmware as {fw}.
      Firmware comes into the updater from a .zip on the device (downloaded from
-     tools.meshcore.cz beforehand) or from tools.meshcore.cz/ldfu over USB or
-     Bluetooth: a phone on the updater's network usually has no internet.
+     the site beforehand) or from the site's web tool over USB or Bluetooth: a
+     phone on the updater's network usually has no internet.
      When the updater is on another network too (a phone's hotspot, home Wi-Fi;
      Settings > Wi-Fi networks) and the page is opened there, the page asks for
-     the updater's Wi-Fi password and offers firmware from tools.meshcore.cz
-     (that network has the internet; the page checks size and SHA-256): choose the
+     the updater's Wi-Fi password and offers firmware from the site (that
+     network has the internet; the page checks size and SHA-256): choose the
      board, then download its firmware or LDFU bootloader. -->
 <style>
 :root{--bg:#f4f5f7;--card:#fff;--fg:#1c1f24;--mut:#6b7280;--line:#e2e5ea;--acc:#0b6bcb;--ok:#15803d;--bad:#b91c1c;--warn:#b45309;--chip:#eef1f5}
@@ -60,6 +63,7 @@ h3{font-size:15px;margin:12px 0 4px}
 .chip.warn{color:var(--warn)} .chip.bad{color:var(--bad)} .chip.ok{color:var(--ok)}
 .old{opacity:.55}
 label{display:block;font-size:14px;color:var(--mut);margin:8px 0 3px}
+label.chk{display:flex;align-items:center;gap:6px;color:var(--fg)} label.chk input{width:auto;margin:0}
 input,select,button{font:inherit;color:inherit}
 input,select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
 input.mono{font-family:ui-monospace,Menlo,monospace;letter-spacing:.5px;text-transform:uppercase}
@@ -88,7 +92,7 @@ button:disabled{opacity:.45;cursor:default}
 .hist>div{padding:8px 0;border-top:1px solid var(--line,#8883);font-size:14px}
 .hist>div:first-child{border-top:0}
 .hist .ok{color:var(--ok)} .hist .bad{color:var(--bad)}
-#lang{background:none;color:var(--acc);padding:4px 6px;font-weight:600}
+#lang{width:auto;background:none;color:var(--acc);padding:4px 6px;font-weight:600;border-color:transparent}
 dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:0;font-size:15px}
 dt{color:var(--mut)} dd{margin:0;word-break:break-all}
 a{color:var(--acc)}
@@ -116,7 +120,7 @@ ol.src li{margin:5px 0}
     <span class="dot" id="dot"></span>
     <h1>LDFU updater <small id="ver"></small></h1>
     <span id="bat"></span>
-    <button id="lang" class="small">EN</button>
+    <select id="lang" aria-label="Language"></select>
   </header>
   <nav id="tabs" role="tablist">
     <button data-tab="update" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="10" r="1.6"/><path d="M12 12v9M8.6 6.6a4.8 4.8 0 0 0 0 6.8M15.4 6.6a4.8 4.8 0 0 1 0 6.8M5.6 3.6a9 9 0 0 0 0 12.8M18.4 3.6a9 9 0 0 1 0 12.8"/></svg><span data-t="tUpdate"></span><b id="bUpdate"></b></button>
@@ -131,6 +135,12 @@ ol.src li{margin:5px 0}
 </div>
 <main>
   <div class="msg bad" id="offline" hidden></div>
+
+  <section id="langAsk" hidden>
+    <h2>Language · Jazyk</h2>
+    <p class="mut">Choose the language of the updater (its display and this page). · Vyberte jazyk updateru (displej i tato stránka).</p>
+    <div class="actions" id="langAskBtns"></div>
+  </section>
 
   <section id="login" hidden>
     <h2 data-t="loginT"></h2>
@@ -172,6 +182,7 @@ ol.src li{margin:5px 0}
       <h2 data-t="fws"></h2>
       <div id="fws"></div>
       <p class="mut" id="fwsFree"></p>
+      <div class="msg" id="fwsNew" hidden><span id="fwsNewText"></span><div class="actions"><button class="small" id="fwsNewGo" data-t="newerGo"></button></div></div>
     </section>
     <section id="toolsSec" hidden>
       <h2><span data-t="tools"></span><span class="sp"></span><button class="sec small" id="toolsReload" data-t="reload"></button></h2>
@@ -243,6 +254,17 @@ ol.src li{margin:5px 0}
       <div class="actions"><button class="sec" id="bforget" data-t="bforget"></button></div>
       <p class="mut" data-t="bforgetHint"></p>
     </section>
+    <section id="tokSec" hidden>
+      <h2 data-t="sTok"></h2>
+      <div id="tokList"></div>
+      <div class="actions"><button class="sec" id="tokClear" data-t="tokClear"></button></div>
+      <p class="mut" data-t="tokHint"></p>
+    </section>
+    <section>
+      <h2 data-t="sSite"></h2>
+      <select id="site" aria-labelledby="siteT"><option value="ldfu">ldfu.eu – MeshCore + LDFU</option><option value="cz">tools.meshcore.cz – MeshCore Czech</option></select>
+      <p class="mut" id="siteT" data-t="siteHint"></p>
+    </section>
     <section>
       <h2 data-t="sOta"></h2>
       <p class="mut" id="otaVer"></p>
@@ -264,12 +286,12 @@ ol.src li{margin:5px 0}
     <section>
       <h2 data-t="tInfo"></h2>
       <dl id="infoList"></dl>
-      <p class="mut"><a href="https://tools.meshcore.cz/ldfu/napoveda" target="_blank" rel="noopener" data-t="help"></a></p>
+      <p class="mut"><a id="helpLink" href="https://ldfu.eu/docs/" target="_blank" rel="noopener" data-t="help"></a></p>
     </section>
     <section>
       <h2 data-t="hTitle"></h2>
       <div id="hist" class="hist"></div>
-      <div class="actions"><button class="sec small" id="histClear" data-t="hClear"></button></div>
+      <div class="actions"><button class="sec small" id="histCsv" data-t="hCsv"></button><button class="sec small" id="histClear" data-t="hClear"></button></div>
     </section>
     <section>
       <h2 data-t="log"></h2>
@@ -289,17 +311,17 @@ const TX = {
     free: (f, n, s) => `Volné místo ${kb(f)} · ${n} z ${s} míst obsazeno`,
     how: "Jak nahrát firmware do updateru",
     how1: "Odpojte se od Wi-Fi updateru (aby fungoval internet).",
-    how2: "Otevřete tools.meshcore.cz/ldfu (počítač nebo Android, prohlížeč Chrome nebo Edge).",
+    how2: "Otevřete {tool} (počítač nebo Android, prohlížeč Chrome nebo Edge).",
     how3: "Připojte updater přes Bluetooth nebo USB a firmware nebo bootloader do něj uložte.",
     how4: "Znovu se připojte k Wi-Fi updateru: firmware uvidíte výše v seznamu a v záložce Aktualizace ho vyberete u repeateru.",
     howNote: "Firmware zůstane v updateru uložený, nahrát ho stačí jednou (třeba doma předem).",
-    howSta: "Jednodušší: v Nastavení → Wi-Fi sítě připojte updater k hotspotu telefonu nebo domácí Wi-Fi a otevřete jeho stránku přes tu síť (adresa je na displeji updateru). Firmware pak stáhnete rovnou tady z tools.meshcore.cz.",
-    tools: "Z tools.meshcore.cz", reload: "Načíst znovu",
-    toolsLoading: "Načítám seznam z tools.meshcore.cz…",
-    toolsNet: "tools.meshcore.cz není dostupný. Má síť, přes kterou je updater připojený, internet?",
-    toolsOld: "Na tools.meshcore.cz zatím není firmware s podporou LDFU.",
-    toolsFw: (v) => `Firmware MeshCore Czech ${v}`, toolsBl: (v) => `Bootloader LDFU ${v} (aktualizace rádiem)`,
-    toolsBlHint: "Jen pro repeatery se štítkem „bootloader rádiem“ (LDFU 1.0.1 nebo novější). Jinak bootloader nahrajte jednou přes USB (tools.meshcore.cz/ldfu).",
+    howSta: "Jednodušší: v Nastavení → Wi-Fi sítě připojte updater k hotspotu telefonu nebo domácí Wi-Fi a otevřete jeho stránku přes tu síť (adresa je na displeji updateru). Firmware pak stáhnete rovnou tady z {site}.",
+    tools: "Z {site}", reload: "Načíst znovu",
+    toolsLoading: "Načítám seznam z {site}…",
+    toolsNet: "{site} není dostupný. Má síť, přes kterou je updater připojený, internet?",
+    toolsOld: "Na {site} zatím není firmware s podporou LDFU.",
+    toolsFw: (v) => `Firmware {fw} ${v}`, toolsBl: (v) => `Bootloader LDFU ${v} (aktualizace rádiem)`,
+    toolsBlHint: "Jen pro repeatery se štítkem „bootloader rádiem“ (LDFU 1.0.1 nebo novější). Jinak bootloader nahrajte jednou přes USB ({tool}).",
     toolsNone: "Nic k nabídnutí.",
     toUpd: "Do updateru", stored: "✓ v updateru", otherVer: "v updateru je jiná verze",
     upDl: (n, p) => `Stahuji ${n} z tools… ${p} %`,
@@ -309,7 +331,7 @@ const TX = {
     tHeard: "● v dosahu", tStored: "✓ FW uložen", tYoma: "⚠ viz upozornění",
     dlFw: "Stáhnout firmware do updateru", dlBl: "Stáhnout bootloader do updateru",
     vDisp: "s displejem", vNoDisp: "bez displeje",
-    toolsNoBoard: "Pro tuto desku tools.meshcore.cz nic nenabízí.",
+    toolsNoBoard: "Pro tuto desku {site} nic nenabízí.",
     yomaNote: "YomaMesh: aktualizace rádiem nemusí vyjít (Cold Boot). Před ní v CLI zadejte reboot a pak powerlog – pokračujte jen při Soft Reset.",
     loginT: "Heslo updateru",
     loginHint: "Stránka je otevřená přes jinou síť než Wi-Fi updateru. Zadejte heslo Wi-Fi updateru (LDFU-…): je na displeji updateru, nebo ho vidíte v Nastavení, když jste připojení přímo k jeho Wi-Fi.",
@@ -328,7 +350,7 @@ const TX = {
     netsHint: "Až 3 sítě; updater se připojí k první dostupné a jeho vlastní Wi-Fi zůstane zapnutá (přesune se na kanál té sítě). Stránku pak z té sítě otevřete na adrese z displeje nebo http://ldfu-….local a zadáte heslo Wi-Fi updateru. Aby updater zůstal v síti, nastavte Wi-Fi po startu na „vždy zapnutá“.",
     iNet: "Wi-Fi síť",
     file: "Ze souboru (pro pokročilé)", filePick: "Vybrat soubor .zip",
-    fileHint: "DFU zip firmwaru nebo radio zip bootloaderu LDFU uložený v tomto zařízení (stáhnout ho jde na tools.meshcore.cz/ldfu).",
+    fileHint: "DFU zip firmwaru nebo radio zip bootloaderu LDFU uložený v tomto zařízení (stáhnout ho jde na {tool}).",
     upUp: (n, p) => `Nahrávám ${n} do updateru… ${p} %`,
     upDone: (n, s) => `✓ ${n} je v updateru (místo ${s}).`, upErr: (n, m) => `✗ ${n}: ${m}`,
     upBusy: "Updater právě pracuje, počkejte na konec.",
@@ -353,14 +375,33 @@ const TX = {
     bstate: (n, b, p) => `Název ${n} · spárovaná zařízení: ${b} · PIN ${p === "display" ? "na displeji updateru" : p}`,
     bpin: "PIN pro párování (6 číslic)", bpinSet: "Nastavit PIN", bpinBad: "PIN má 6 číslic.",
     bforget: "Zapomenout spárovaná zařízení", bforgetQ: "Zapomenout všechna spárovaná zařízení? Počítač nebo telefon se pak musí spárovat znovu.",
-    bforgetHint: "Pro Bluetooth z počítače nebo Androidu (tools.meshcore.cz/ldfu). Tato stránka Bluetooth nepotřebuje.",
+    bforgetHint: "Pro Bluetooth z počítače nebo Androidu ({tool}). Tato stránka Bluetooth nepotřebuje.",
     sOta: "Aktualizace updateru",
+    sSite: "Zdroj firmwaru", siteHint: "Odkud tato stránka stahuje firmware, bootloader a nové verze updateru a kam odkazuje. ldfu.eu nabízí MeshCore + LDFU, tools.meshcore.cz český MeshCore (MeshCore Czech).",
+    tokSave: "Zapamatovat token v updateru pro tento repeater",
+    tokStored: "uložený v updateru",
+    cmdUpd: "Token je uložený i v updateru: použije ho i jiný telefon nebo počítač (24 h).",
+    sTok: "Tokeny v updateru",
+    tokNone: "Žádné uložené tokeny.",
+    tokAnyName: "Pro všechny repeatery (z příkazu)",
+    tokUntil: (d) => `platí do ${d}`,
+    tokClear: "Smazat všechny tokeny",
+    tokClearQ: "Smazat všechny tokeny z updateru?",
+    tokHint: "Tokeny z updateru nikdy neodcházejí, stránka vidí jen, pro který repeater jsou. Token pro všechny repeatery (z příkazu pro repeater) platí 24 hodin.",
+    newerT: (n) => `Na {site} jsou novější verze uložených souborů (${n}).`,
+    newerGo: "Nahradit novějšími",
+    newerRow: (v) => `novější na {site}: ${v}`,
+    newerDone: (n) => `Nahrazeno novějšími verzemi: ${n}.`,
+    newerQ: (list) => `Nahradit uložené soubory novějšími verzemi z {site}?\n\n${list}\n\nStaré verze se z updateru smažou.`,
+    est: (m, h) => `Odhad: asi ${m} min${h ? " (podle posledních aktualizací)" : ""}`,
+    estWeak: " · slabý signál, může trvat déle",
+    hCsv: "Stáhnout CSV",
     otaVer: (v, b) => `Teď běží updater ${v} (${b}).`,
     otaPick: "Nahrát firmware updateru ze souboru",
     otaHint: "Soubor ldfu-updater-<deska>-<verze>-app.bin (ne merged.bin) z vydání updateru. Updater ho zapíše vedle běžícího firmwaru, zkontroluje desku a restartuje se do nového; při chybě zůstane starý.",
-    otaTools: (v) => `Na tools.meshcore.cz je updater ${v}.`,
+    otaTools: (v) => `Na {site} je updater ${v}.`,
     otaToolsGo: (v) => `Stáhnout a nahrát ${v}`,
-    otaToolsSame: (v) => `Na tools.meshcore.cz je updater ${v} – žádná novější verze.`,
+    otaToolsSame: (v) => `Na {site} je updater ${v} – žádná novější verze.`,
     otaQ: (n) => `Nahrát ${n} do updateru a restartovat ho? Spojení se na chvíli přeruší.`,
     otaBadName: "Tohle není soubor -app.bin updateru pro tuto desku.",
     otaDone: (n) => `✓ ${n} zapsán, updater se restartuje…`,
@@ -372,16 +413,17 @@ const TX = {
     offQ: "Vypnout updater? Spojení se ukončí a updater znovu zapnete tlačítkem RST.",
     isOff: (why) => (why === "battery" ? "Slabá baterie: updater se vypnul. " : "Updater je vypnutý. ") + "Zapnete ho tlačítkem RST.",
     offline: "Spojení s updaterem přerušeno, zkouším znovu… Jste připojení k jeho Wi-Fi?",
-    iVer: "Verze", iBoard: "Deska", iRadio: "Rádio", iBle: "Bluetooth", iWifi: "Wi-Fi", iBat: "Baterie", iFw: "Firmwary",
+    iVer: "Verze", iProj: "Projekt", iSite: "Zdroj firmwaru", iBoard: "Deska", iRadio: "Rádio", iBle: "Bluetooth", iWifi: "Wi-Fi", iBat: "Baterie", iFw: "Firmwary",
     iRadioBad: "nenalezeno", iNoBat: "bez baterie (USB)", iWifiOn: (s, ip) => `${s} · ${ip}`,
-    help: "Nápověda k LDFU (tools.meshcore.cz, internet)",
+    help: "Nápověda k LDFU ({site}, internet)",
     log: "Záznam komunikace",
     token: "Token (z připraveného příkazu nebo z odpovědi na start ldfu ota)", tokenOpt: "Token (nepovinný – repeater ho nevyžaduje)",
     cmdT: "Příkaz pro repeater", cmdFreq: "Frekvence (MHz), kde poslouchá updater", cmdNew: "Nový token", cmdCopy: "Kopírovat",
     cmdHint: "Token vytvoří tato stránka, takže nevadí, když se odpověď repeateru (rušením) ztratí. Zkopírujte příkaz a pošlete ho repeateru: aplikace MeshCore → přihlášení správce → příkazová řádka. Po zkopírování se token sám vyplní u repeaterů, které ho vyžadují.",
     cmdBad: "Zadejte frekvenci v MHz: 430–440, 863–870 nebo 902–928 (nejvýš 3 desetinná místa).",
     cmdCopied: "Zkopírováno ✓", cmdCopyFail: "Nelze zkopírovat – příkaz je označený, zkopírujte ho ručně",
-    cmdSent: (time) => `Příkaz zkopírován, token se vyplňuje do ${time}.`, cmdNotSent: "Token se použije, až příkaz zkopírujete.",
+    cmdSent: (time) => `Příkaz zkopírován. Token je uložený v tomto prohlížeči a vyplňuje se, dokud aktualizace s ním neproběhne úspěšně (nejdéle do ${time}).`,
+    cmdNotSent: "Token se použije, až příkaz zkopírujete.",
     cmdOld: "Vyžaduje firmware novější než v1.19.0.03. Starší firmware odpoví „ERR: bad frequency“ a nic neudělá: pošlete jen start ldfu ota a token opište z odpovědi.",
     fw: "Firmware", update: "Aktualizovat", tagBl: "BOOTLOADER: ",
     age: (s) => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`,
@@ -435,17 +477,17 @@ const TX = {
     free: (f, n, s) => `${kb(f)} free · ${n} of ${s} places used`,
     how: "How to store firmware in the updater",
     how1: "Leave the updater's Wi-Fi (so the internet works).",
-    how2: "Open tools.meshcore.cz/ldfu (computer or Android, Chrome or Edge).",
+    how2: "Open {tool} (computer or Android, Chrome or Edge).",
     how3: "Connect the updater over Bluetooth or USB and store the firmware or bootloader in it.",
     how4: "Join the updater's Wi-Fi again: the firmware is in the list above, choose it at the repeater in the Update tab.",
     howNote: "The firmware stays stored in the updater; storing it once is enough (e.g. at home beforehand).",
-    howSta: "Easier: in Settings > Wi-Fi networks, connect the updater to a phone's hotspot or home Wi-Fi and open its page through that network (the address is on the updater's display). Then download firmware right here from tools.meshcore.cz.",
-    tools: "From tools.meshcore.cz", reload: "Reload",
-    toolsLoading: "Loading the list from tools.meshcore.cz…",
-    toolsNet: "tools.meshcore.cz cannot be reached. Does the network the updater is on have the internet?",
-    toolsOld: "tools.meshcore.cz has no firmware with LDFU support yet.",
-    toolsFw: (v) => `MeshCore Czech firmware ${v}`, toolsBl: (v) => `LDFU bootloader ${v} (update over the radio)`,
-    toolsBlHint: "Only for repeaters tagged “bootloader over the radio” (LDFU 1.0.1 or newer). Otherwise install the bootloader once over USB (tools.meshcore.cz/ldfu).",
+    howSta: "Easier: in Settings > Wi-Fi networks, connect the updater to a phone's hotspot or home Wi-Fi and open its page through that network (the address is on the updater's display). Then download firmware right here from {site}.",
+    tools: "From {site}", reload: "Reload",
+    toolsLoading: "Loading the list from {site}…",
+    toolsNet: "{site} cannot be reached. Does the network the updater is on have the internet?",
+    toolsOld: "{site} has no firmware with LDFU support yet.",
+    toolsFw: (v) => `{fw} firmware ${v}`, toolsBl: (v) => `LDFU bootloader ${v} (update over the radio)`,
+    toolsBlHint: "Only for repeaters tagged “bootloader over the radio” (LDFU 1.0.1 or newer). Otherwise install the bootloader once over USB ({tool}).",
     toolsNone: "Nothing to offer.",
     toUpd: "To the updater", stored: "✓ in the updater", otherVer: "another version in the updater",
     upDl: (n, p) => `Downloading ${n} from tools… ${p} %`,
@@ -455,7 +497,7 @@ const TX = {
     tHeard: "● in range", tStored: "✓ FW stored", tYoma: "⚠ see the warning",
     dlFw: "Download firmware to the updater", dlBl: "Download bootloader to the updater",
     vDisp: "with display", vNoDisp: "without display",
-    toolsNoBoard: "tools.meshcore.cz offers nothing for this board.",
+    toolsNoBoard: "{site} offers nothing for this board.",
     yomaNote: "YomaMesh: the radio update may fail (Cold Boot). Before it run reboot and then powerlog in the CLI – go on only with Soft Reset.",
     loginT: "Updater password",
     loginHint: "This page was opened through another network than the updater's Wi-Fi. Enter the updater's Wi-Fi password (LDFU-…): it is on the updater's display, or in Settings when you are on the updater's own Wi-Fi.",
@@ -474,7 +516,7 @@ const TX = {
     netsHint: "Up to 3 networks; the updater joins the first one in range and keeps its own Wi-Fi on (it moves to that network's channel). Open the page from that network at the address on the display or http://ldfu-….local and enter the updater's Wi-Fi password. To keep the updater on the network, set Wi-Fi after the start to “always on”.",
     iNet: "Wi-Fi network",
     file: "From a file (advanced)", filePick: "Choose a .zip file",
-    fileHint: "A firmware DFU zip or an LDFU bootloader radio zip saved on this device (download it at tools.meshcore.cz/ldfu).",
+    fileHint: "A firmware DFU zip or an LDFU bootloader radio zip saved on this device (download it at {tool}).",
     upUp: (n, p) => `Storing ${n} in the updater… ${p} %`,
     upDone: (n, s) => `✓ ${n} is in the updater (place ${s}).`, upErr: (n, m) => `✗ ${n}: ${m}`,
     upBusy: "The updater is busy, wait for it to finish.",
@@ -499,14 +541,33 @@ const TX = {
     bstate: (n, b, p) => `Name ${n} · paired devices: ${b} · PIN ${p === "display" ? "on the updater's display" : p}`,
     bpin: "Pairing PIN (6 digits)", bpinSet: "Set PIN", bpinBad: "The PIN has 6 digits.",
     bforget: "Forget paired devices", bforgetQ: "Forget all paired devices? A computer or phone then has to pair again.",
-    bforgetHint: "For Bluetooth from a computer or Android (tools.meshcore.cz/ldfu). This page does not need Bluetooth.",
+    bforgetHint: "For Bluetooth from a computer or Android ({tool}). This page does not need Bluetooth.",
     sOta: "Updater update",
+    sSite: "Firmware source", siteHint: "Where this page downloads firmware, the bootloader and new updater versions from, and where it links to. ldfu.eu offers MeshCore + LDFU, tools.meshcore.cz the Czech MeshCore (MeshCore Czech).",
+    tokSave: "Keep the token in the updater for this repeater",
+    tokStored: "kept in the updater",
+    cmdUpd: "The token is kept in the updater too: another phone or computer uses it as well (24 h).",
+    sTok: "Tokens in the updater",
+    tokNone: "No tokens kept.",
+    tokAnyName: "For any repeater (from the command)",
+    tokUntil: (d) => `valid until ${d}`,
+    tokClear: "Delete all tokens",
+    tokClearQ: "Delete all tokens from the updater?",
+    tokHint: "Tokens never leave the updater: the page only sees which repeater they are for. The token for any repeater (from the command for the repeater) is valid for 24 hours.",
+    newerT: (n) => `{site} has newer versions of stored files (${n}).`,
+    newerGo: "Replace with newer",
+    newerRow: (v) => `newer on {site}: ${v}`,
+    newerDone: (n) => `Replaced with newer versions: ${n}.`,
+    newerQ: (list) => `Replace the stored files with newer versions from {site}?\n\n${list}\n\nThe old versions are deleted from the updater.`,
+    est: (m, h) => `Estimate: about ${m} min${h ? " (from the last updates)" : ""}`,
+    estWeak: " · weak signal, may take longer",
+    hCsv: "Download CSV",
     otaVer: (v, b) => `The updater runs ${v} (${b}).`,
     otaPick: "Flash updater firmware from a file",
     otaHint: "The file ldfu-updater-<board>-<version>-app.bin (not merged.bin) of an updater release. The updater writes it next to the running firmware, checks the board and restarts into the new one; on an error the old one stays.",
-    otaTools: (v) => `tools.meshcore.cz has updater ${v}.`,
+    otaTools: (v) => `{site} has updater ${v}.`,
     otaToolsGo: (v) => `Download and flash ${v}`,
-    otaToolsSame: (v) => `tools.meshcore.cz has updater ${v} – nothing newer.`,
+    otaToolsSame: (v) => `{site} has updater ${v} – nothing newer.`,
     otaQ: (n) => `Flash ${n} into the updater and restart it? The link drops for a moment.`,
     otaBadName: "This is not an updater -app.bin file for this board.",
     otaDone: (n) => `✓ ${n} written, the updater restarts…`,
@@ -518,16 +579,17 @@ const TX = {
     offQ: "Power off the updater? The link ends; start it again with the RST button.",
     isOff: (why) => (why === "battery" ? "Low battery: the updater powered off. " : "The updater is off. ") + "Start it with the RST button.",
     offline: "Lost the link to the updater, trying again… Are you on its Wi-Fi?",
-    iVer: "Version", iBoard: "Board", iRadio: "Radio", iBle: "Bluetooth", iWifi: "Wi-Fi", iBat: "Battery", iFw: "Firmware",
+    iVer: "Version", iProj: "Project", iSite: "Firmware source", iBoard: "Board", iRadio: "Radio", iBle: "Bluetooth", iWifi: "Wi-Fi", iBat: "Battery", iFw: "Firmware",
     iRadioBad: "not found", iNoBat: "no battery (USB)", iWifiOn: (s, ip) => `${s} · ${ip}`,
-    help: "LDFU help (tools.meshcore.cz, internet)",
+    help: "LDFU help ({site}, internet)",
     log: "Communication log",
     token: "Token (from the prepared command or the answer to start ldfu ota)", tokenOpt: "Token (optional – the repeater does not ask for one)",
     cmdT: "Command for the repeater", cmdFreq: "Frequency (MHz) the updater listens on", cmdNew: "New token", cmdCopy: "Copy",
     cmdHint: "This page makes the token, so it does not matter if the repeater's answer is lost (interference). Copy the command and send it to the repeater: MeshCore app → admin login → command line. Once copied, the token fills in by itself for repeaters that require one.",
     cmdBad: "Enter the frequency in MHz: 430–440, 863–870 or 902–928 (at most 3 decimals).",
     cmdCopied: "Copied ✓", cmdCopyFail: "Cannot copy – the command is selected, copy it by hand",
-    cmdSent: (time) => `Command copied, the token fills in until ${time}.`, cmdNotSent: "The token is used once you copy the command.",
+    cmdSent: (time) => `Command copied. The token is kept in this browser and fills in until an update with it succeeds (at most until ${time}).`,
+    cmdNotSent: "The token is used once you copy the command.",
     cmdOld: "Needs firmware newer than v1.19.0.03. Older firmware answers \"ERR: bad frequency\" and does nothing: send just start ldfu ota and copy the token from the answer.",
     fw: "Firmware", update: "Update", tagBl: "BOOTLOADER: ",
     age: (s) => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`,
@@ -555,15 +617,527 @@ const TX = {
     unknown: (b) => `board ${b}`, noName: "(no name)",
     results: {},
   },
+  sk: {
+    tUpdate: "Aktualizácia", tFirmware: "Firmvéry", tSettings: "Nastavenia", tInfo: "Info",
+    reps: "Repeatery v dosahu", clear: "Vymazať", fws: "Firmvéry v updateri",
+    noReps: "Zatiaľ žiadny repeater. Pošlite repeateru (prihlásenie ako správca) príkaz nižšie, alebo start ldfu ota a opíšte token z odpovede.",
+    noFw: "V updateri nie je žiadny firmvér.",
+    free: (f, n, s) => `Voľné miesto ${kb(f)} · ${n} z ${s} miest obsadených`,
+    how: "Ako nahrať firmvér do updatera",
+    how1: "Odpojte sa od Wi-Fi updatera (aby fungoval internet).",
+    how2: "Otvorte {tool} (počítač alebo Android, prehliadač Chrome alebo Edge).",
+    how3: "Pripojte updater cez Bluetooth alebo USB a firmvér alebo bootloader doň uložte.",
+    how4: "Znova sa pripojte k Wi-Fi updatera: firmvér uvidíte vyššie v zozname a v záložke Aktualizácia ho vyberiete pri repeateri.",
+    howNote: "Firmvér zostane v updateri uložený, nahrať ho stačí raz (napríklad doma vopred).",
+    howSta: "Jednoduchšie: v Nastavenia → Wi-Fi siete pripojte updater k hotspotu telefónu alebo domácej Wi-Fi a otvorte jeho stránku cez túto sieť (adresa je na displeji updatera). Firmvér potom stiahnete priamo tu z {site}.",
+    tools: "Z {site}", reload: "Načítať znova",
+    toolsLoading: "Načítavam zoznam z {site}…",
+    toolsNet: "{site} nie je dostupný. Má sieť, cez ktorú je updater pripojený, internet?",
+    toolsOld: "Na {site} zatiaľ nie je firmvér s podporou LDFU.",
+    toolsFw: (v) => `Firmvér {fw} ${v}`, toolsBl: (v) => `Bootloader LDFU ${v} (aktualizácia rádiom)`,
+    toolsBlHint: "Len pre repeatery so štítkom „bootloader rádiom“ (LDFU 1.0.1 alebo novší). Inak bootloader nahrajte raz cez USB ({tool}).",
+    toolsNone: "Nič na ponuku.",
+    toUpd: "Do updatera", stored: "✓ v updateri", otherVer: "v updateri je iná verzia",
+    upDl: (n, p) => `Sťahujem ${n} z tools… ${p} %`,
+    eNet: "sťahovanie zlyhalo (bez internetu?)", eSha: "kontrolný súčet SHA-256 nesedí", eSize: "nesedí veľkosť súboru",
+    getFw: (v) => `Stiahnuť z tools (${v})`,
+    pickBoard: "Vyberte dosku repeatera:", pickNone: "Vyberte dosku vyššie.",
+    tHeard: "● v dosahu", tStored: "✓ FW uložený", tYoma: "⚠ pozri upozornenie",
+    dlFw: "Stiahnuť firmvér do updatera", dlBl: "Stiahnuť bootloader do updatera",
+    vDisp: "s displejom", vNoDisp: "bez displeja",
+    toolsNoBoard: "Pre túto dosku {site} nič neponúka.",
+    yomaNote: "YomaMesh: aktualizácia rádiom nemusí vyjsť (Cold Boot). Pred ňou v CLI zadajte reboot a potom powerlog – pokračujte len pri Soft Reset.",
+    loginT: "Heslo updatera",
+    loginHint: "Stránka je otvorená cez inú sieť než Wi-Fi updatera. Zadajte heslo Wi-Fi updatera (LDFU-…): je na displeji updatera, alebo ho vidíte v Nastaveniach, keď ste pripojení priamo k jeho Wi-Fi.",
+    loginGo: "Pokračovať", loginBad: "Nesprávne heslo.",
+    sNets: "Wi-Fi siete (hotspot, domáca Wi-Fi)",
+    nNone: "Žiadna uložená sieť.", nOff: "Wi-Fi updatera je vypnutá.",
+    nUp: (s, ip, h, r) => `Pripojené k ${s} (${r} dBm) · http://${ip} · http://${h}`,
+    nConn: (s) => `Pripájam k ${s}…`, nFailed: "Žiadna uložená sieť nie je v dosahu alebo sa nedá pripojiť. Ďalší pokus o minútu (nie, keď je niekto pripojený priamo k Wi-Fi updatera).",
+    nFail: { notfound: "nenájdená", auth: "nepripojené – nesprávne heslo?", other: "nepripojené" }, nCur: "pripojené",
+    nAddT: "Pridať sieť", nScan: "Hľadať siete", nScanning: "Hľadám…", nScanNone: "Nič sa nenašlo.", nScanFail: "Hľadanie zlyhalo.",
+    nEnt: "firemná (nepodporované)",
+    nSsid: "Názov siete", nPass: "Heslo siete (prázdne = otvorená sieť)", nAdd: "Uložiť a pripojiť", nRm: "Zmazať",
+    nRmQ: (s) => `Zmazať sieť ${s}?`, nRmCurQ: (s) => `Zmazať sieť ${s}? Stránka je otvorená cez ňu, spojenie sa ukončí.`,
+    nBadSsid: "Názov siete má 1–32 bajtov.", nBadPass: "Heslo siete: prázdne (otvorená sieť), 8–63 znakov alebo 64 hexadecimálnych číslic.",
+    nFull: "Uložené sú 3 siete, najprv jednu zmažte.",
+    netsHint: "Až 3 siete; updater sa pripojí k prvej dostupnej a jeho vlastná Wi-Fi zostane zapnutá (presunie sa na kanál tejto siete). Stránku potom z tejto siete otvoríte na adrese z displeja alebo http://ldfu-….local a zadáte heslo Wi-Fi updatera. Aby updater zostal v sieti, nastavte Wi-Fi po štarte na „vždy zapnutá“.",
+    iNet: "Wi-Fi sieť",
+    file: "Zo súboru (pre pokročilých)", filePick: "Vybrať súbor .zip",
+    fileHint: "DFU zip firmvéru alebo radio zip bootloadera LDFU uložený v tomto zariadení (stiahnuť ho možno na {tool}).",
+    upUp: (n, p) => `Nahrávam ${n} do updatera… ${p} %`,
+    upDone: (n, s) => `✓ ${n} je v updateri (miesto ${s}).`,
+    upBusy: "Updater práve pracuje, počkajte na koniec.",
+    upLeave: "Nahrávanie do updatera ešte beží. Naozaj odísť?",
+    eLink: "spojenie s updaterom prerušené", eTimeout: "updater neodpovedá",
+    eUnzip: "tento prehliadač nevie rozbaliť zip, skúste novší",
+    zNot: "nie je to súbor .zip", zBad: "poškodený zip", zMethod: "nepodporovaná kompresia v zipe",
+    zNoMan: "v zipe chýba manifest.json (nie je to DFU zip)", zNoApp: "zip neobsahuje firmvér ani bootloader LDFU (SoftDevice nejde)",
+    zNoFiles: "v zipe chýba .bin alebo .dat", zAlign: "dĺžka firmvéru nie je násobok 4", zDat: "init packet je príliš veľký",
+    zBlSize: "bootloader je príliš veľký", zBlBoard: "z názvu sa nedá zistiť doska bootloadera (update-<doska>_ldfu-…_radio.zip)",
+    needFw: (b) => `V updateri nie je firmvér pre ${b}.`, toFw: "Ako nahrať firmvér…", toFwSta: "Firmvéry…",
+    sRadio: "Rádio", freq: "Frekvencia (MHz)", power: "Výkon SX1262 (dBm, −9 až 22)", save: "Uložiť",
+    wmode: "Wi-Fi po štarte", "m.auto": "15 minút po štarte, potom tlačidlom", "m.on": "vždy zapnutá", "m.off": "vypnutá, zapne ju tlačidlo",
+    wstate: (n, s) => `Pripojené zariadenia: ${n}` + (s ? ` · bez zariadení sa vypne o ${Math.ceil(s / 60)} min` : ""),
+    wpass: "Heslo Wi-Fi", wown: "Vlastné heslo (8–63 znakov, bez medzier)", wset: "Nastaviť heslo", wnew: "Nové náhodné heslo",
+    wpassHint: "Po zmene hesla sa všetky zariadenia odpoja a musia sa pripojiť s novým heslom (na displeji updatera).",
+    wpassQ: "Zmeniť heslo Wi-Fi? Toto zariadenie sa odpojí a pripojíte sa znova s novým heslom z displeja updatera.",
+    wpassBad: "Heslo musí mať 8–63 znakov, bez medzier, úvodzoviek a spätných lomiek.",
+    wdef: "Updater má predvolené heslo Wi-Fi. Odporúčame nastaviť vlastné: predvolené heslo pozná každý, kto pozná LDFU.",
+    wdefault: "Predvolené heslo",
+    wOffQ: "Vypnúť Wi-Fi po štarte? Updater teraz zostane pripojený; po reštarte Wi-Fi zapnete podržaním tlačidla 2 s.",
+    bstate: (n, b, p) => `Názov ${n} · spárované zariadenia: ${b} · PIN ${p === "display" ? "na displeji updatera" : p}`,
+    bpin: "PIN na párovanie (6 číslic)", bpinSet: "Nastaviť PIN", bpinBad: "PIN má 6 číslic.",
+    bforget: "Zabudnúť spárované zariadenia", bforgetQ: "Zabudnúť všetky spárované zariadenia? Počítač alebo telefón sa potom musí spárovať znova.",
+    bforgetHint: "Pre Bluetooth z počítača alebo Androidu ({tool}). Táto stránka Bluetooth nepotrebuje.",
+    sOta: "Aktualizácia updatera",
+    sSite: "Zdroj firmvéru", siteHint: "Odkiaľ táto stránka sťahuje firmvér, bootloader a nové verzie updatera a kam odkazuje. ldfu.eu ponúka MeshCore + LDFU, tools.meshcore.cz český MeshCore (MeshCore Czech).",
+    tokSave: "Zapamätať token v updateri pre tento repeater",
+    tokStored: "uložený v updateri",
+    cmdUpd: "Token je uložený aj v updateri: použije ho aj iný telefón alebo počítač (24 h).",
+    sTok: "Tokeny v updateri",
+    tokNone: "Žiadne uložené tokeny.",
+    tokAnyName: "Pre všetky repeatery (z príkazu)",
+    tokUntil: (d) => `platí do ${d}`,
+    tokClear: "Zmazať všetky tokeny",
+    tokClearQ: "Zmazať všetky tokeny z updatera?",
+    tokHint: "Tokeny z updatera nikdy neodchádzajú, stránka vidí len, pre ktorý repeater sú. Token pre všetky repeatery (z príkazu pre repeater) platí 24 hodín.",
+    newerT: (n) => `Na {site} sú novšie verzie uložených súborov (${n}).`,
+    newerGo: "Nahradiť novšími",
+    newerRow: (v) => `novšie na {site}: ${v}`,
+    newerDone: (n) => `Nahradené novšími verziami: ${n}.`,
+    newerQ: (list) => `Nahradiť uložené súbory novšími verziami z {site}?\n\n${list}\n\nStaré verzie sa z updatera zmažú.`,
+    est: (m, h) => `Odhad: asi ${m} min${h ? " (podľa posledných aktualizácií)" : ""}`,
+    estWeak: " · slabý signál, môže trvať dlhšie",
+    hCsv: "Stiahnuť CSV",
+    otaVer: (v, b) => `Teraz beží updater ${v} (${b}).`,
+    otaPick: "Nahrať firmvér updatera zo súboru",
+    otaHint: "Súbor ldfu-updater-<doska>-<verzia>-app.bin (nie merged.bin) z vydania updatera. Updater ho zapíše vedľa bežiaceho firmvéru, skontroluje dosku a reštartuje sa do nového; pri chybe zostane starý.",
+    otaTools: (v) => `Na {site} je updater ${v}.`,
+    otaToolsGo: (v) => `Stiahnuť a nahrať ${v}`,
+    otaToolsSame: (v) => `Na {site} je updater ${v} – žiadna novšia verzia.`,
+    otaQ: (n) => `Nahrať ${n} do updatera a reštartovať ho? Spojenie sa na chvíľu preruší.`,
+    otaBadName: "Toto nie je súbor -app.bin updatera pre túto dosku.",
+    otaDone: (n) => `✓ ${n} zapísaný, updater sa reštartuje…`,
+    hTitle: "História aktualizácií", hClear: "Vymazať históriu", hClearQ: "Vymazať históriu aktualizácií v updateri?",
+    hNone: "Zatiaľ žiadna aktualizácia.", hNoTime: "čas neznámy",
+    sOff: "Vypnutie",
+    off: "Vypnúť updater", offHint: "Updater sa uspí (Wi-Fi, Bluetooth, rádio aj displej vypnuté). Znova ho zapnete tlačidlom RST.",
+    offQ: "Vypnúť updater? Spojenie sa ukončí a updater znova zapnete tlačidlom RST.",
+    isOff: (why) => (why === "battery" ? "Slabá batéria: updater sa vypol. " : "Updater je vypnutý. ") + "Zapnete ho tlačidlom RST.",
+    offline: "Spojenie s updaterom prerušené, skúšam znova… Ste pripojení k jeho Wi-Fi?",
+    iVer: "Verzia", iProj: "Projekt", iSite: "Zdroj firmvéru", iBoard: "Doska", iRadio: "Rádio", iBle: "Bluetooth", iWifi: "Wi-Fi", iBat: "Batéria", iFw: "Firmvéry",
+    iRadioBad: "nenájdené", iNoBat: "bez batérie (USB)",
+    help: "Nápoveda k LDFU ({site}, internet)",
+    log: "Záznam komunikácie",
+    token: "Token (z pripraveného príkazu alebo z odpovede na start ldfu ota)", tokenOpt: "Token (nepovinný – repeater ho nevyžaduje)",
+    cmdT: "Príkaz pre repeater", cmdFreq: "Frekvencia (MHz), na ktorej počúva updater", cmdNew: "Nový token", cmdCopy: "Kopírovať",
+    cmdHint: "Token vytvorí táto stránka, takže nevadí, keď sa odpoveď repeatera (rušením) stratí. Skopírujte príkaz a pošlite ho repeateru: aplikácia MeshCore → prihlásenie správcu → príkazový riadok. Po skopírovaní sa token sám vyplní pri repeateroch, ktoré ho vyžadujú.",
+    cmdBad: "Zadajte frekvenciu v MHz: 430–440, 863–870 alebo 902–928 (najviac 3 desatinné miesta).",
+    cmdCopied: "Skopírované ✓", cmdCopyFail: "Nedá sa skopírovať – príkaz je označený, skopírujte ho ručne",
+    cmdSent: (time) => `Príkaz skopírovaný. Token je uložený v tomto prehliadači a vypĺňa sa, kým aktualizácia s ním neprebehne úspešne (najdlhšie do ${time}).`,
+    cmdNotSent: "Token sa použije, keď príkaz skopírujete.",
+    cmdOld: "Vyžaduje firmvér novší než v1.19.0.03. Starší firmvér odpovie „ERR: bad frequency“ a nič neurobí: pošlite len start ldfu ota a token opíšte z odpovede.",
+    fw: "Firmvér", update: "Aktualizovať",
+    cTok: "chce token", cNoApp: "bez firmvéru", cResume: "prerušená aktualizácia", cBl: "bootloader rádiom",
+    abort: "Prerušiť", close: "Zavrieť",
+    upTitle: (b, id) => `Aktualizácia ${b} ${id}`,
+    upStart: "START, čakám na odpoveď repeatera…", upErase: (s) => `Repeater maže flash (asi ${s} s)…`,
+    upData: "Prenos dát", upFinish: "Kontrola obrazu v repeateri (CRC32)…",
+    sig: (a, b) => `Signál: updater počuje repeater ${a} dBm, repeater počuje updater ${b} dBm`,
+    rate: (kbs, left) => `${kbs} kB/s · zostáva ${left}`,
+    ok: "HOTOVO", fail: "CHYBA",
+    errToken: "Token musí mať 16 hexadecimálnych znakov.",
+    errTokenReq: "Tento repeater vyžaduje token (z odpovede na start ldfu ota).",
+    errNoFw: "Vyberte firmvér.",
+    errBlFlag: "Bootloader tohto repeatera sa rádiom aktualizovať nevie: je potrebný LDFU 1.0.1 alebo novší, raz cez USB (UF2).",
+    errBlOld: "Tento starší LDFU bootloader nový bootloader rádiom prijme, ale nevymení: nahrajte bootloader 1.0.1 raz cez USB (UF2), potom už pôjde rádiom.",
+    errBlBoard: (n, b) => `Bootloader „${n}“ nepatrí na dosku ${b}.`,
+    errBlE22p: "Je to v skutočnosti AlbaMesh alebo YomaMesh? Potom má omylom bootloader ProMicro (Faketec), ktorý vysiela plným výkonom do zosilňovača E22P – nahrajte bootloader pre svoju dosku cez USB (UF2).",
+    mismatch: (n, b) => `Firmvér „${n}“ podľa názvu nepatrí na dosku ${b}.\n\nNapriek tomu pokračovať?`,
+    yoma: "⚠️ YomaMesh: aktualizáciu rádiom bez predchádzajúceho overenia neodporúčame. Podľa článku a verzie dosky nice!nano sa reštart môže zmeniť na Cold Boot a repeater sa do bootloadera nedostane. Najprv v CLI zadajte reboot a potom powerlog – pokračujte len vtedy, keď Last reset reason ukazuje Soft Reset.\n\nPokračovať?",
+    weak: (a, b) => `Slabý signál: updater počuje repeater na ${a} dBm, repeater počuje updater na ${b} dBm (odporúčané lepšie než −95 dBm).\n\nNa začiatku aktualizácie sa starý firmvér zmaže. Keď sa prenos preruší, repeater zostane v bootloaderi, kým sa aktualizácia nedokončí.\n\nNapriek tomu pokračovať?`,
+    confirm: (n, sz, id, b) => `Nahrať ${n} (${sz}) do repeatera ${id} (${b})?`,
+    confirmBl: (n, id, b) => `Aktualizovať BOOTLOADER repeatera ${id} (${b}) na ${n}?\n\nFirmvér aj nastavenia repeatera zostanú. Bootloader, ktorý by sa nespustil, sa dá opraviť len cez SWD: novú verziu najprv vyskúšajte na doske na stole.`,
+    rmQ: (n) => `Zmazať z updatera ${n}?`, rm: "Zmazať",
+    unknown: (b) => `doska ${b}`, noName: "(bez názvu)",
+    results: {
+      "image accepted, the application starts": "Firmvér prijatý, repeater štartuje.",
+      "put ota: not an application image (use the -app.bin file, not merged.bin)": "Nesprávny súbor: použite -app.bin, nie merged.bin.",
+      "put ota: too large for the application partition": "Súbor je pre updater príliš veľký.",
+      "no answer to FINISH and no more beacons: probably updated": "Bez potvrdenia, ale repeater už nevysiela: asi hotovo.",
+      "no answer to FINISH, the repeater still beacons": "Repeater obraz neprijal (stále vysiela beacon).",
+      "cancelled": "Zrušené.", "no answer to START": "Repeater neodpovedá (START).",
+      "no answer after the erase": "Repeater po mazaní neodpovedá.",
+      "repeater lost (no acknowledgement for 60 s)": "Spojenie stratené (60 s bez potvrdenia).",
+      "BAD_TOKEN": "Nesprávny token.", "BAD_CRC": "Chyba CRC obrazu.", "INVALID_IMAGE": "Neplatný obraz pre túto dosku.",
+      "TOO_LARGE": "Firmvér je príliš veľký.", "no firmware stored": "Firmvér nie je v updateri.",
+      "put: all slots used, delete a firmware first": "Všetkých 8 miest je obsadených, najprv nejaký firmvér zmažte.",
+      "put: no space, delete a firmware first": "V updateri nie je miesto, najprv nejaký firmvér zmažte.",
+      "end: all slots used, delete a firmware first": "Všetkých 8 miest je obsadených, najprv nejaký firmvér zmažte.",
+      "end: CRC32 mismatch": "Dáta sa pri prenose poškodili (CRC32), skúste to znova.",
+      "wifi net add: 3 networks saved, remove one first": "Uložené sú 3 siete, najprv jednu zmažte.",
+      "wifi scan: turn Wi-Fi on first": "Najprv zapnite Wi-Fi.",
+    },
+  },
+  de: {
+    tUpdate: "Update", tFirmware: "Firmware", tSettings: "Einstellungen", tInfo: "Info",
+    reps: "Repeater in Reichweite", clear: "Leeren", fws: "Firmware im Updater",
+    noReps: "Noch kein Repeater. Senden Sie dem Repeater (als Admin angemeldet) den Befehl unten, oder start ldfu ota und übernehmen Sie den Token aus der Antwort.",
+    noFw: "Keine Firmware im Updater.",
+    free: (f, n, s) => `${kb(f)} frei · ${n} von ${s} Plätzen belegt`,
+    how: "So speichern Sie Firmware im Updater",
+    how1: "Trennen Sie sich vom WLAN des Updaters (damit das Internet funktioniert).",
+    how2: "Öffnen Sie {tool} (Computer oder Android, Chrome oder Edge).",
+    how3: "Verbinden Sie den Updater per Bluetooth oder USB und speichern Sie die Firmware oder den Bootloader darin.",
+    how4: "Verbinden Sie sich wieder mit dem WLAN des Updaters: Die Firmware steht oben in der Liste, im Tab Update wählen Sie sie beim Repeater aus.",
+    howNote: "Die Firmware bleibt im Updater gespeichert; einmal speichern genügt (z. B. vorher zu Hause).",
+    howSta: "Einfacher: Verbinden Sie den Updater unter Einstellungen → WLAN-Netze mit dem Hotspot eines Handys oder dem Heim-WLAN und öffnen Sie seine Seite über dieses Netz (die Adresse steht auf dem Display des Updaters). Dann laden Sie Firmware direkt hier von {site}.",
+    tools: "Von {site}", reload: "Neu laden",
+    toolsLoading: "Lade die Liste von {site}…",
+    toolsNet: "{site} ist nicht erreichbar. Hat das Netz, über das der Updater verbunden ist, Internet?",
+    toolsOld: "Auf {site} gibt es noch keine Firmware mit LDFU-Unterstützung.",
+    toolsFw: (v) => `Firmware {fw} ${v}`, toolsBl: (v) => `LDFU-Bootloader ${v} (Update per Funk)`,
+    toolsBlHint: "Nur für Repeater mit dem Hinweis „Bootloader per Funk“ (LDFU 1.0.1 oder neuer). Sonst den Bootloader einmal per USB installieren ({tool}).",
+    toolsNone: "Nichts im Angebot.",
+    toUpd: "In den Updater", stored: "✓ im Updater", otherVer: "andere Version im Updater",
+    upDl: (n, p) => `Lade ${n} von tools… ${p} %`,
+    eNet: "Download fehlgeschlagen (kein Internet?)", eSha: "die SHA-256-Prüfsumme stimmt nicht", eSize: "die Dateigröße stimmt nicht",
+    getFw: (v) => `Von tools laden (${v})`,
+    pickBoard: "Board des Repeaters wählen:", pickNone: "Wählen Sie oben ein Board.",
+    tHeard: "● in Reichweite", tStored: "✓ FW gespeichert", tYoma: "⚠ siehe Warnung",
+    dlFw: "Firmware in den Updater laden", dlBl: "Bootloader in den Updater laden",
+    vDisp: "mit Display", vNoDisp: "ohne Display",
+    toolsNoBoard: "{site} bietet für dieses Board nichts an.",
+    yomaNote: "YomaMesh: Das Update per Funk kann scheitern (Cold Boot). Vorher im CLI reboot und dann powerlog eingeben – nur bei Soft Reset fortfahren.",
+    loginT: "Passwort des Updaters",
+    loginHint: "Diese Seite wurde über ein anderes Netz als das WLAN des Updaters geöffnet. Geben Sie das WLAN-Passwort des Updaters (LDFU-…) ein: Es steht auf dem Display des Updaters oder in den Einstellungen, wenn Sie direkt mit seinem WLAN verbunden sind.",
+    loginGo: "Weiter", loginBad: "Falsches Passwort.",
+    sNets: "WLAN-Netze (Hotspot, Heim-WLAN)",
+    nNone: "Kein Netz gespeichert.", nOff: "Das WLAN des Updaters ist aus.",
+    nUp: (s, ip, h, r) => `Verbunden mit ${s} (${r} dBm) · http://${ip} · http://${h}`,
+    nConn: (s) => `Verbinde mit ${s}…`, nFailed: "Kein gespeichertes Netz in Reichweite oder keine Verbindung möglich. Nächster Versuch in einer Minute (nicht, solange ein Gerät direkt mit dem WLAN des Updaters verbunden ist).",
+    nFail: { notfound: "nicht gefunden", auth: "nicht verbunden – falsches Passwort?", other: "nicht verbunden" }, nCur: "verbunden",
+    nAddT: "Netz hinzufügen", nScan: "Netze suchen", nScanning: "Suche…", nScanNone: "Nichts gefunden.", nScanFail: "Suche fehlgeschlagen.",
+    nEnt: "Enterprise (nicht unterstützt)",
+    nSsid: "Netzname", nPass: "Netzpasswort (leer = offenes Netz)", nAdd: "Speichern und verbinden", nRm: "Löschen",
+    nRmQ: (s) => `Netz ${s} löschen?`, nRmCurQ: (s) => `Netz ${s} löschen? Diese Seite ist darüber geöffnet, die Verbindung endet.`,
+    nBadSsid: "Der Netzname hat 1–32 Bytes.", nBadPass: "Netzpasswort: leer (offenes Netz), 8–63 Zeichen oder 64 Hex-Ziffern.",
+    nFull: "3 Netze sind gespeichert, löschen Sie zuerst eines.",
+    netsHint: "Bis zu 3 Netze; der Updater verbindet sich mit dem ersten erreichbaren und lässt sein eigenes WLAN an (es wechselt auf den Kanal dieses Netzes). Öffnen Sie die Seite dann aus diesem Netz unter der Adresse auf dem Display oder http://ldfu-….local und geben Sie das WLAN-Passwort des Updaters ein. Damit der Updater im Netz bleibt, stellen Sie WLAN nach dem Start auf „immer an“.",
+    iNet: "WLAN-Netz",
+    file: "Aus einer Datei (für Fortgeschrittene)", filePick: ".zip-Datei wählen",
+    fileHint: "Ein Firmware-DFU-Zip oder ein Radio-Zip des LDFU-Bootloaders auf diesem Gerät (Download auf {tool}).",
+    upUp: (n, p) => `Speichere ${n} im Updater… ${p} %`,
+    upDone: (n, s) => `✓ ${n} ist im Updater (Platz ${s}).`,
+    upBusy: "Der Updater arbeitet gerade, warten Sie auf das Ende.",
+    upLeave: "Das Speichern im Updater läuft noch. Trotzdem verlassen?",
+    eLink: "Verbindung zum Updater unterbrochen", eTimeout: "der Updater antwortet nicht",
+    eUnzip: "dieser Browser kann kein Zip entpacken, versuchen Sie einen neueren",
+    zNot: "keine .zip-Datei", zBad: "beschädigtes Zip", zMethod: "nicht unterstützte Kompression im Zip",
+    zNoMan: "im Zip fehlt manifest.json (kein DFU-Zip)", zNoApp: "das Zip enthält weder Firmware noch LDFU-Bootloader (SoftDevice geht nicht)",
+    zNoFiles: "im Zip fehlt .bin oder .dat", zAlign: "die Firmware-Länge ist kein Vielfaches von 4", zDat: "das Init-Paket ist zu groß",
+    zBlSize: "der Bootloader ist zu groß", zBlBoard: "das Board des Bootloaders steht nicht im Namen (update-<board>_ldfu-…_radio.zip)",
+    needFw: (b) => `Keine Firmware für ${b} im Updater.`, toFw: "Firmware speichern…", toFwSta: "Firmware…",
+    sRadio: "Funk", freq: "Frequenz (MHz)", power: "Leistung SX1262 (dBm, −9 bis 22)", save: "Speichern",
+    wmode: "WLAN nach dem Start", "m.auto": "15 Minuten nach dem Start, dann per Taste", "m.on": "immer an", "m.off": "aus, die Taste schaltet es ein",
+    wstate: (n, s) => `Verbundene Geräte: ${n}` + (s ? ` · ohne Gerät aus in ${Math.ceil(s / 60)} min` : ""),
+    wpass: "WLAN-Passwort", wown: "Eigenes Passwort (8–63 Zeichen, ohne Leerzeichen)", wset: "Passwort setzen", wnew: "Neues Zufallspasswort",
+    wpassHint: "Nach einer Passwortänderung werden alle Geräte getrennt und müssen sich mit dem neuen Passwort (auf dem Display des Updaters) neu verbinden.",
+    wpassQ: "WLAN-Passwort ändern? Dieses Gerät wird getrennt; verbinden Sie sich erneut mit dem neuen Passwort vom Display des Updaters.",
+    wpassBad: "Das Passwort hat 8–63 Zeichen, ohne Leerzeichen, Anführungszeichen und Backslashes.",
+    wdef: "Der Updater hat das Standard-WLAN-Passwort. Setzen Sie ein eigenes: Wer LDFU kennt, kennt das Standardpasswort.",
+    wdefault: "Standardpasswort",
+    wOffQ: "WLAN nach dem Start ausschalten? Der Updater bleibt jetzt verbunden; nach einem Neustart schalten Sie das WLAN ein, indem Sie die Taste 2 s halten.",
+    bstate: (n, b, p) => `Name ${n} · gekoppelte Geräte: ${b} · PIN ${p === "display" ? "auf dem Display des Updaters" : p}`,
+    bpin: "Kopplungs-PIN (6 Ziffern)", bpinSet: "PIN setzen", bpinBad: "Die PIN hat 6 Ziffern.",
+    bforget: "Gekoppelte Geräte vergessen", bforgetQ: "Alle gekoppelten Geräte vergessen? Computer oder Handy müssen sich dann neu koppeln.",
+    bforgetHint: "Für Bluetooth vom Computer oder Android ({tool}). Diese Seite braucht kein Bluetooth.",
+    sOta: "Updater aktualisieren",
+    sSite: "Firmware-Quelle", siteHint: "Woher diese Seite Firmware, den Bootloader und neue Updater-Versionen lädt und wohin sie verlinkt. ldfu.eu bietet MeshCore + LDFU, tools.meshcore.cz das tschechische MeshCore (MeshCore Czech).",
+    tokSave: "Token im Updater für diesen Repeater speichern",
+    tokStored: "im Updater gespeichert",
+    cmdUpd: "Der Token ist auch im Updater gespeichert: Auch ein anderes Handy oder ein Computer nutzt ihn (24 h).",
+    sTok: "Tokens im Updater",
+    tokNone: "Keine Tokens gespeichert.",
+    tokAnyName: "Für jeden Repeater (aus dem Befehl)",
+    tokUntil: (d) => `gültig bis ${d}`,
+    tokClear: "Alle Tokens löschen",
+    tokClearQ: "Alle Tokens aus dem Updater löschen?",
+    tokHint: "Tokens verlassen den Updater nie: Die Seite sieht nur, für welchen Repeater sie gelten. Der Token für jeden Repeater (aus dem Befehl für den Repeater) gilt 24 Stunden.",
+    newerT: (n) => `{site} hat neuere Versionen gespeicherter Dateien (${n}).`,
+    newerGo: "Durch neuere ersetzen",
+    newerRow: (v) => `neuer auf {site}: ${v}`,
+    newerDone: (n) => `Durch neuere Versionen ersetzt: ${n}.`,
+    newerQ: (list) => `Gespeicherte Dateien durch neuere Versionen von {site} ersetzen?\n\n${list}\n\nDie alten Versionen werden aus dem Updater gelöscht.`,
+    est: (m, h) => `Schätzung: etwa ${m} min${h ? " (nach den letzten Updates)" : ""}`,
+    estWeak: " · schwaches Signal, kann länger dauern",
+    hCsv: "CSV herunterladen",
+    otaVer: (v, b) => `Der Updater läuft mit ${v} (${b}).`,
+    otaPick: "Updater-Firmware aus Datei flashen",
+    otaHint: "Die Datei ldfu-updater-<board>-<version>-app.bin (nicht merged.bin) eines Updater-Releases. Der Updater schreibt sie neben die laufende Firmware, prüft das Board und startet in die neue; bei einem Fehler bleibt die alte.",
+    otaTools: (v) => `Auf {site} gibt es Updater ${v}.`,
+    otaToolsGo: (v) => `${v} laden und flashen`,
+    otaToolsSame: (v) => `Auf {site} gibt es Updater ${v} – nichts Neueres.`,
+    otaQ: (n) => `${n} in den Updater flashen und neu starten? Die Verbindung bricht kurz ab.`,
+    otaBadName: "Das ist keine Updater-Datei -app.bin für dieses Board.",
+    otaDone: (n) => `✓ ${n} geschrieben, der Updater startet neu…`,
+    hTitle: "Update-Verlauf", hClear: "Verlauf löschen", hClearQ: "Den Update-Verlauf im Updater löschen?",
+    hNone: "Noch kein Update.", hNoTime: "Zeit unbekannt",
+    sOff: "Ausschalten",
+    off: "Updater ausschalten", offHint: "Der Updater schläft (WLAN, Bluetooth, Funk und Display aus). Die Taste RST startet ihn wieder.",
+    offQ: "Updater ausschalten? Die Verbindung endet; mit der Taste RST starten Sie ihn wieder.",
+    isOff: (why) => (why === "battery" ? "Akku schwach: Der Updater hat sich ausgeschaltet. " : "Der Updater ist aus. ") + "Mit der Taste RST einschalten.",
+    offline: "Verbindung zum Updater unterbrochen, versuche erneut… Sind Sie mit seinem WLAN verbunden?",
+    iVer: "Version", iProj: "Projekt", iSite: "Firmware-Quelle", iBoard: "Board", iRadio: "Funk", iBle: "Bluetooth", iWifi: "WLAN", iBat: "Akku", iFw: "Firmware",
+    iRadioBad: "nicht gefunden", iNoBat: "kein Akku (USB)",
+    help: "LDFU-Hilfe ({site}, Internet)",
+    log: "Kommunikationsprotokoll",
+    token: "Token (aus dem vorbereiteten Befehl oder der Antwort auf start ldfu ota)", tokenOpt: "Token (optional – der Repeater verlangt keinen)",
+    cmdT: "Befehl für den Repeater", cmdFreq: "Frequenz (MHz), auf der der Updater hört", cmdNew: "Neuer Token", cmdCopy: "Kopieren",
+    cmdHint: "Diese Seite erzeugt den Token, daher macht es nichts, wenn die Antwort des Repeaters (durch Störungen) verloren geht. Kopieren Sie den Befehl und senden Sie ihn an den Repeater: MeshCore-App → Admin-Login → Befehlszeile. Nach dem Kopieren wird der Token bei Repeatern, die einen verlangen, automatisch eingetragen.",
+    cmdBad: "Geben Sie die Frequenz in MHz ein: 430–440, 863–870 oder 902–928 (höchstens 3 Nachkommastellen).",
+    cmdCopied: "Kopiert ✓", cmdCopyFail: "Kopieren nicht möglich – der Befehl ist markiert, kopieren Sie ihn von Hand",
+    cmdSent: (time) => `Befehl kopiert. Der Token ist in diesem Browser gespeichert und wird eingetragen, bis ein Update damit erfolgreich war (längstens bis ${time}).`,
+    cmdNotSent: "Der Token wird verwendet, sobald Sie den Befehl kopieren.",
+    cmdOld: "Braucht Firmware neuer als v1.19.0.03. Ältere Firmware antwortet „ERR: bad frequency“ und tut nichts: Senden Sie nur start ldfu ota und übernehmen Sie den Token aus der Antwort.",
+    fw: "Firmware", update: "Aktualisieren",
+    cTok: "Token", cNoApp: "ohne Firmware", cResume: "unterbrochenes Update", cBl: "Bootloader per Funk",
+    abort: "Abbrechen", close: "Schließen",
+    upTitle: (b, id) => `Update ${b} ${id}`,
+    upStart: "START, warte auf den Repeater…", upErase: (s) => `Der Repeater löscht seinen Flash (etwa ${s} s)…`,
+    upData: "Datenübertragung", upFinish: "Der Repeater prüft das Abbild (CRC32)…",
+    sig: (a, b) => `Signal: Der Updater hört den Repeater mit ${a} dBm, der Repeater hört den Updater mit ${b} dBm`,
+    rate: (kbs, left) => `${kbs} kB/s · noch ${left}`,
+    ok: "FERTIG", fail: "FEHLER",
+    errToken: "Der Token hat 16 Hex-Ziffern.",
+    errTokenReq: "Dieser Repeater verlangt einen Token (aus der Antwort auf start ldfu ota).",
+    errNoFw: "Wählen Sie eine Firmware.",
+    errBlFlag: "Der Bootloader dieses Repeaters kann sich nicht per Funk aktualisieren: Er braucht LDFU 1.0.1 oder neuer, einmal per USB (UF2).",
+    errBlOld: "Dieser ältere LDFU-Bootloader nimmt einen neuen Bootloader per Funk an, ersetzt sich aber nicht: Installieren Sie Bootloader 1.0.1 einmal per USB (UF2), danach geht es per Funk.",
+    errBlBoard: (n, b) => `Der Bootloader „${n}“ ist nicht für das Board ${b}.`,
+    errBlE22p: "Ist es eigentlich ein AlbaMesh oder YomaMesh? Dann hat er versehentlich den ProMicro-Bootloader (Faketec), der mit voller Leistung in den E22P-Verstärker sendet – flashen Sie den Bootloader für Ihr Board per USB (UF2).",
+    mismatch: (n, b) => `Dem Namen nach ist die Firmware „${n}“ nicht für das Board ${b}.\n\nTrotzdem fortfahren?`,
+    yoma: "⚠️ YomaMesh: Wir empfehlen das Update per Funk nicht ohne vorherige Prüfung. Je nach Zelle und nice!nano-Version kann der Neustart zum Cold Boot werden und der Repeater gelangt nicht in den Bootloader. Geben Sie zuerst im CLI reboot und dann powerlog ein – fahren Sie nur fort, wenn Last reset reason Soft Reset zeigt.\n\nFortfahren?",
+    weak: (a, b) => `Schwaches Signal: Der Updater hört den Repeater mit ${a} dBm, der Repeater hört den Updater mit ${b} dBm (empfohlen: besser als −95 dBm).\n\nZu Beginn des Updates wird die alte Firmware gelöscht. Bricht die Übertragung ab, bleibt der Repeater im Bootloader, bis das Update abgeschlossen ist.\n\nTrotzdem fortfahren?`,
+    confirm: (n, sz, id, b) => `${n} (${sz}) auf den Repeater ${id} (${b}) flashen?`,
+    confirmBl: (n, id, b) => `Den BOOTLOADER des Repeaters ${id} (${b}) auf ${n} aktualisieren?\n\nFirmware und Einstellungen des Repeaters bleiben erhalten. Ein Bootloader, der nicht startet, lässt sich nur per SWD retten: Testen Sie eine neue Version zuerst auf einem Board auf dem Tisch.`,
+    rmQ: (n) => `${n} aus dem Updater löschen?`, rm: "Löschen",
+    unknown: (b) => `Board ${b}`, noName: "(ohne Namen)",
+    results: {
+      "image accepted, the application starts": "Firmware angenommen, der Repeater startet.",
+      "put ota: not an application image (use the -app.bin file, not merged.bin)": "Falsche Datei: -app.bin verwenden, nicht merged.bin.",
+      "put ota: too large for the application partition": "Die Datei ist für den Updater zu groß.",
+      "no answer to FINISH and no more beacons: probably updated": "Keine Bestätigung, aber der Repeater sendet nicht mehr: vermutlich fertig.",
+      "no answer to FINISH, the repeater still beacons": "Der Repeater hat das Abbild nicht angenommen (sendet noch Beacons).",
+      "cancelled": "Abgebrochen.", "no answer to START": "Der Repeater antwortet nicht (START).",
+      "no answer after the erase": "Der Repeater antwortet nach dem Löschen nicht.",
+      "repeater lost (no acknowledgement for 60 s)": "Verbindung verloren (60 s ohne Bestätigung).",
+      "BAD_TOKEN": "Falscher Token.", "BAD_CRC": "CRC-Fehler im Abbild.", "INVALID_IMAGE": "Ungültiges Abbild für dieses Board.",
+      "TOO_LARGE": "Die Firmware ist zu groß.", "no firmware stored": "Die Firmware ist nicht im Updater.",
+      "put: all slots used, delete a firmware first": "Alle 8 Plätze sind belegt, löschen Sie zuerst eine Firmware.",
+      "put: no space, delete a firmware first": "Kein Platz im Updater, löschen Sie zuerst eine Firmware.",
+      "end: all slots used, delete a firmware first": "Alle 8 Plätze sind belegt, löschen Sie zuerst eine Firmware.",
+      "end: CRC32 mismatch": "Die Daten wurden bei der Übertragung beschädigt (CRC32), versuchen Sie es erneut.",
+      "wifi net add: 3 networks saved, remove one first": "3 Netze sind gespeichert, löschen Sie zuerst eines.",
+      "wifi scan: turn Wi-Fi on first": "Schalten Sie zuerst das WLAN ein.",
+    },
+  },
+  pl: {
+    tUpdate: "Aktualizacja", tFirmware: "Firmware", tSettings: "Ustawienia", tInfo: "Info",
+    reps: "Repeatery w zasięgu", clear: "Wyczyść", fws: "Firmware w updaterze",
+    noReps: "Jeszcze żadnego repeatera. Wyślij do repeatera (zalogowany jako administrator) poniższe polecenie albo start ldfu ota i przepisz token z odpowiedzi.",
+    noFw: "W updaterze nie ma firmware.",
+    free: (f, n, s) => `Wolne ${kb(f)} · zajęte ${n} z ${s} miejsc`,
+    how: "Jak wgrać firmware do updatera",
+    how1: "Odłącz się od Wi-Fi updatera (żeby działał internet).",
+    how2: "Otwórz {tool} (komputer lub Android, przeglądarka Chrome lub Edge).",
+    how3: "Połącz updater przez Bluetooth lub USB i zapisz w nim firmware lub bootloader.",
+    how4: "Połącz się ponownie z Wi-Fi updatera: firmware zobaczysz wyżej na liście, a w zakładce Aktualizacja wybierzesz go przy repeaterze.",
+    howNote: "Firmware zostaje zapisany w updaterze, wystarczy wgrać go raz (np. wcześniej w domu).",
+    howSta: "Prościej: w Ustawienia → Sieci Wi-Fi połącz updater z hotspotem telefonu lub domowym Wi-Fi i otwórz jego stronę przez tę sieć (adres jest na wyświetlaczu updatera). Firmware pobierzesz wtedy bezpośrednio tutaj z {site}.",
+    tools: "Z {site}", reload: "Odśwież",
+    toolsLoading: "Wczytuję listę z {site}…",
+    toolsNet: "{site} jest niedostępny. Czy sieć, z którą połączony jest updater, ma internet?",
+    toolsOld: "Na {site} nie ma jeszcze firmware z obsługą LDFU.",
+    toolsFw: (v) => `Firmware {fw} ${v}`, toolsBl: (v) => `Bootloader LDFU ${v} (aktualizacja przez radio)`,
+    toolsBlHint: "Tylko dla repeaterów z etykietą „bootloader przez radio” (LDFU 1.0.1 lub nowszy). W przeciwnym razie wgraj bootloader raz przez USB ({tool}).",
+    toolsNone: "Nic do zaoferowania.",
+    toUpd: "Do updatera", stored: "✓ w updaterze", otherVer: "w updaterze jest inna wersja",
+    upDl: (n, p) => `Pobieram ${n} z tools… ${p} %`,
+    eNet: "pobieranie nie powiodło się (brak internetu?)", eSha: "suma kontrolna SHA-256 się nie zgadza", eSize: "rozmiar pliku się nie zgadza",
+    getFw: (v) => `Pobierz z tools (${v})`,
+    pickBoard: "Wybierz płytkę repeatera:", pickNone: "Wybierz płytkę powyżej.",
+    tHeard: "● w zasięgu", tStored: "✓ FW zapisany", tYoma: "⚠ patrz ostrzeżenie",
+    dlFw: "Pobierz firmware do updatera", dlBl: "Pobierz bootloader do updatera",
+    vDisp: "z wyświetlaczem", vNoDisp: "bez wyświetlacza",
+    toolsNoBoard: "{site} nie oferuje nic dla tej płytki.",
+    yomaNote: "YomaMesh: aktualizacja przez radio może się nie udać (Cold Boot). Przed nią wpisz w CLI reboot, a potem powerlog – kontynuuj tylko przy Soft Reset.",
+    loginT: "Hasło updatera",
+    loginHint: "Strona jest otwarta przez inną sieć niż Wi-Fi updatera. Wpisz hasło Wi-Fi updatera (LDFU-…): jest na wyświetlaczu updatera albo w Ustawieniach, gdy jesteś połączony bezpośrednio z jego Wi-Fi.",
+    loginGo: "Dalej", loginBad: "Błędne hasło.",
+    sNets: "Sieci Wi-Fi (hotspot, domowe Wi-Fi)",
+    nNone: "Brak zapisanej sieci.", nOff: "Wi-Fi updatera jest wyłączone.",
+    nUp: (s, ip, h, r) => `Połączono z ${s} (${r} dBm) · http://${ip} · http://${h}`,
+    nConn: (s) => `Łączę z ${s}…`, nFailed: "Żadna zapisana sieć nie jest w zasięgu lub nie można się połączyć. Następna próba za minutę (nie, gdy ktoś jest połączony bezpośrednio z Wi-Fi updatera).",
+    nFail: { notfound: "nie znaleziono", auth: "nie połączono – błędne hasło?", other: "nie połączono" }, nCur: "połączono",
+    nAddT: "Dodaj sieć", nScan: "Szukaj sieci", nScanning: "Szukam…", nScanNone: "Nic nie znaleziono.", nScanFail: "Wyszukiwanie nie powiodło się.",
+    nEnt: "firmowa (nieobsługiwana)",
+    nSsid: "Nazwa sieci", nPass: "Hasło sieci (puste = sieć otwarta)", nAdd: "Zapisz i połącz", nRm: "Usuń",
+    nRmQ: (s) => `Usunąć sieć ${s}?`, nRmCurQ: (s) => `Usunąć sieć ${s}? Strona jest otwarta przez nią, połączenie zostanie zakończone.`,
+    nBadSsid: "Nazwa sieci ma 1–32 bajty.", nBadPass: "Hasło sieci: puste (sieć otwarta), 8–63 znaki lub 64 cyfry szesnastkowe.",
+    nFull: "Zapisane są 3 sieci, najpierw usuń jedną.",
+    netsHint: "Do 3 sieci; updater łączy się z pierwszą dostępną, a jego własne Wi-Fi pozostaje włączone (przechodzi na kanał tej sieci). Stronę otworzysz wtedy z tej sieci pod adresem z wyświetlacza lub http://ldfu-….local i wpiszesz hasło Wi-Fi updatera. Aby updater pozostał w sieci, ustaw Wi-Fi po starcie na „zawsze włączone”.",
+    iNet: "Sieć Wi-Fi",
+    file: "Z pliku (dla zaawansowanych)", filePick: "Wybierz plik .zip",
+    fileHint: "Zip DFU firmware lub radio zip bootloadera LDFU zapisany na tym urządzeniu (do pobrania na {tool}).",
+    upUp: (n, p) => `Wgrywam ${n} do updatera… ${p} %`,
+    upDone: (n, s) => `✓ ${n} jest w updaterze (miejsce ${s}).`,
+    upBusy: "Updater właśnie pracuje, poczekaj na koniec.",
+    upLeave: "Wgrywanie do updatera jeszcze trwa. Na pewno wyjść?",
+    eLink: "przerwano połączenie z updaterem", eTimeout: "updater nie odpowiada",
+    eUnzip: "ta przeglądarka nie umie rozpakować zip, spróbuj nowszej",
+    zNot: "to nie jest plik .zip", zBad: "uszkodzony zip", zMethod: "nieobsługiwana kompresja w zip",
+    zNoMan: "w zip brakuje manifest.json (to nie jest DFU zip)", zNoApp: "zip nie zawiera firmware ani bootloadera LDFU (SoftDevice nie jest możliwy)",
+    zNoFiles: "w zip brakuje .bin lub .dat", zAlign: "długość firmware nie jest wielokrotnością 4", zDat: "init packet jest za duży",
+    zBlSize: "bootloader jest za duży", zBlBoard: "z nazwy nie wynika płytka bootloadera (update-<płytka>_ldfu-…_radio.zip)",
+    needFw: (b) => `W updaterze nie ma firmware dla ${b}.`, toFw: "Jak wgrać firmware…", toFwSta: "Firmware…",
+    sRadio: "Radio", freq: "Częstotliwość (MHz)", power: "Moc SX1262 (dBm, −9 do 22)", save: "Zapisz",
+    wmode: "Wi-Fi po starcie", "m.auto": "15 minut po starcie, potem przyciskiem", "m.on": "zawsze włączone", "m.off": "wyłączone, włącza je przycisk",
+    wstate: (n, s) => `Połączone urządzenia: ${n}` + (s ? ` · bez urządzeń wyłączy się za ${Math.ceil(s / 60)} min` : ""),
+    wpass: "Hasło Wi-Fi", wown: "Własne hasło (8–63 znaki, bez spacji)", wset: "Ustaw hasło", wnew: "Nowe losowe hasło",
+    wpassHint: "Po zmianie hasła wszystkie urządzenia zostaną rozłączone i muszą połączyć się z nowym hasłem (na wyświetlaczu updatera).",
+    wpassQ: "Zmienić hasło Wi-Fi? To urządzenie zostanie rozłączone; połącz się ponownie z nowym hasłem z wyświetlacza updatera.",
+    wpassBad: "Hasło musi mieć 8–63 znaki, bez spacji, cudzysłowów i ukośników wstecznych.",
+    wdef: "Updater ma domyślne hasło Wi-Fi. Zalecamy ustawić własne: domyślne hasło zna każdy, kto zna LDFU.",
+    wdefault: "Domyślne hasło",
+    wOffQ: "Wyłączyć Wi-Fi po starcie? Updater pozostanie teraz połączony; po restarcie włączysz Wi-Fi, przytrzymując przycisk 2 s.",
+    bstate: (n, b, p) => `Nazwa ${n} · sparowane urządzenia: ${b} · PIN ${p === "display" ? "na wyświetlaczu updatera" : p}`,
+    bpin: "PIN parowania (6 cyfr)", bpinSet: "Ustaw PIN", bpinBad: "PIN ma 6 cyfr.",
+    bforget: "Zapomnij sparowane urządzenia", bforgetQ: "Zapomnieć wszystkie sparowane urządzenia? Komputer lub telefon będzie musiał sparować się ponownie.",
+    bforgetHint: "Do Bluetooth z komputera lub Androida ({tool}). Ta strona nie potrzebuje Bluetooth.",
+    sOta: "Aktualizacja updatera",
+    sSite: "Źródło firmware", siteHint: "Skąd ta strona pobiera firmware, bootloader i nowe wersje updatera oraz dokąd odsyła. ldfu.eu oferuje MeshCore + LDFU, tools.meshcore.cz czeski MeshCore (MeshCore Czech).",
+    tokSave: "Zapamiętaj token w updaterze dla tego repeatera",
+    tokStored: "zapisany w updaterze",
+    cmdUpd: "Token jest zapisany także w updaterze: użyje go też inny telefon lub komputer (24 h).",
+    sTok: "Tokeny w updaterze",
+    tokNone: "Brak zapisanych tokenów.",
+    tokAnyName: "Dla każdego repeatera (z polecenia)",
+    tokUntil: (d) => `ważny do ${d}`,
+    tokClear: "Usuń wszystkie tokeny",
+    tokClearQ: "Usunąć wszystkie tokeny z updatera?",
+    tokHint: "Tokeny nigdy nie opuszczają updatera: strona widzi tylko, dla którego repeatera są. Token dla każdego repeatera (z polecenia dla repeatera) jest ważny 24 godziny.",
+    newerT: (n) => `Na {site} są nowsze wersje zapisanych plików (${n}).`,
+    newerGo: "Zastąp nowszymi",
+    newerRow: (v) => `nowsza na {site}: ${v}`,
+    newerDone: (n) => `Zastąpiono nowszymi wersjami: ${n}.`,
+    newerQ: (list) => `Zastąpić zapisane pliki nowszymi wersjami z {site}?\n\n${list}\n\nStare wersje zostaną usunięte z updatera.`,
+    est: (m, h) => `Szacunkowo: ok. ${m} min${h ? " (według ostatnich aktualizacji)" : ""}`,
+    estWeak: " · słaby sygnał, może potrwać dłużej",
+    hCsv: "Pobierz CSV",
+    otaVer: (v, b) => `Działa updater ${v} (${b}).`,
+    otaPick: "Wgraj firmware updatera z pliku",
+    otaHint: "Plik ldfu-updater-<płytka>-<wersja>-app.bin (nie merged.bin) z wydania updatera. Updater zapisze go obok działającego firmware, sprawdzi płytkę i uruchomi się z nowym; przy błędzie zostaje stary.",
+    otaTools: (v) => `Na {site} jest updater ${v}.`,
+    otaToolsGo: (v) => `Pobierz i wgraj ${v}`,
+    otaToolsSame: (v) => `Na {site} jest updater ${v} – brak nowszej wersji.`,
+    otaQ: (n) => `Wgrać ${n} do updatera i go zrestartować? Połączenie na chwilę się przerwie.`,
+    otaBadName: "To nie jest plik -app.bin updatera dla tej płytki.",
+    otaDone: (n) => `✓ ${n} zapisany, updater się restartuje…`,
+    hTitle: "Historia aktualizacji", hClear: "Wyczyść historię", hClearQ: "Wyczyścić historię aktualizacji w updaterze?",
+    hNone: "Jeszcze żadnej aktualizacji.", hNoTime: "czas nieznany",
+    sOff: "Wyłączanie",
+    off: "Wyłącz updater", offHint: "Updater zaśnie (Wi-Fi, Bluetooth, radio i wyświetlacz wyłączone). Ponownie włączysz go przyciskiem RST.",
+    offQ: "Wyłączyć updater? Połączenie się zakończy, a updater włączysz ponownie przyciskiem RST.",
+    isOff: (why) => (why === "battery" ? "Słaba bateria: updater się wyłączył. " : "Updater jest wyłączony. ") + "Włączysz go przyciskiem RST.",
+    offline: "Przerwano połączenie z updaterem, próbuję ponownie… Czy jesteś połączony z jego Wi-Fi?",
+    iVer: "Wersja", iProj: "Projekt", iSite: "Źródło firmware", iBoard: "Płytka", iRadio: "Radio", iBle: "Bluetooth", iWifi: "Wi-Fi", iBat: "Bateria", iFw: "Firmware",
+    iRadioBad: "nie znaleziono", iNoBat: "bez baterii (USB)",
+    help: "Pomoc LDFU ({site}, internet)",
+    log: "Dziennik komunikacji",
+    token: "Token (z przygotowanego polecenia lub z odpowiedzi na start ldfu ota)", tokenOpt: "Token (opcjonalny – repeater go nie wymaga)",
+    cmdT: "Polecenie dla repeatera", cmdFreq: "Częstotliwość (MHz), na której słucha updater", cmdNew: "Nowy token", cmdCopy: "Kopiuj",
+    cmdHint: "Token tworzy ta strona, więc nie szkodzi, jeśli odpowiedź repeatera zginie (przez zakłócenia). Skopiuj polecenie i wyślij je do repeatera: aplikacja MeshCore → logowanie administratora → wiersz poleceń. Po skopiowaniu token sam uzupełni się przy repeaterach, które go wymagają.",
+    cmdBad: "Podaj częstotliwość w MHz: 430–440, 863–870 lub 902–928 (najwyżej 3 miejsca po przecinku).",
+    cmdCopied: "Skopiowano ✓", cmdCopyFail: "Nie można skopiować – polecenie jest zaznaczone, skopiuj je ręcznie",
+    cmdSent: (time) => `Polecenie skopiowane. Token jest zapisany w tej przeglądarce i uzupełnia się, dopóki aktualizacja z nim się nie powiedzie (najdłużej do ${time}).`,
+    cmdNotSent: "Token zostanie użyty, gdy skopiujesz polecenie.",
+    cmdOld: "Wymaga firmware nowszego niż v1.19.0.03. Starszy firmware odpowie „ERR: bad frequency” i nic nie zrobi: wyślij tylko start ldfu ota i przepisz token z odpowiedzi.",
+    fw: "Firmware", update: "Aktualizuj",
+    cTok: "wymaga tokenu", cNoApp: "bez firmware", cResume: "przerwana aktualizacja", cBl: "bootloader przez radio",
+    abort: "Przerwij", close: "Zamknij",
+    upTitle: (b, id) => `Aktualizacja ${b} ${id}`,
+    upStart: "START, czekam na odpowiedź repeatera…", upErase: (s) => `Repeater kasuje flash (ok. ${s} s)…`,
+    upData: "Przesyłanie danych", upFinish: "Repeater sprawdza obraz (CRC32)…",
+    sig: (a, b) => `Sygnał: updater słyszy repeater z ${a} dBm, repeater słyszy updater z ${b} dBm`,
+    rate: (kbs, left) => `${kbs} kB/s · zostało ${left}`,
+    ok: "GOTOWE", fail: "BŁĄD",
+    errToken: "Token musi mieć 16 znaków szesnastkowych.",
+    errTokenReq: "Ten repeater wymaga tokenu (z odpowiedzi na start ldfu ota).",
+    errNoFw: "Wybierz firmware.",
+    errBlFlag: "Bootloadera tego repeatera nie można zaktualizować przez radio: potrzebny jest LDFU 1.0.1 lub nowszy, wgrany raz przez USB (UF2).",
+    errBlOld: "Ten starszy bootloader LDFU przyjmie nowy bootloader przez radio, ale go nie podmieni: wgraj raz bootloader 1.0.1 przez USB (UF2), potem zadziała przez radio.",
+    errBlBoard: (n, b) => `Bootloader „${n}” nie jest dla płytki ${b}.`,
+    errBlE22p: "Czy to w rzeczywistości AlbaMesh lub YomaMesh? Wtedy ma omyłkowo bootloader ProMicro (Faketec), który nadaje pełną mocą do wzmacniacza E22P – wgraj przez USB (UF2) bootloader dla swojej płytki.",
+    mismatch: (n, b) => `Sądząc po nazwie, firmware „${n}” nie jest dla płytki ${b}.\n\nMimo to kontynuować?`,
+    yoma: "⚠️ YomaMesh: nie zalecamy aktualizacji przez radio bez wcześniejszego sprawdzenia. W zależności od ogniwa i wersji nice!nano restart może zmienić się w Cold Boot i repeater nie wejdzie do bootloadera. Najpierw wpisz w CLI reboot, a potem powerlog – kontynuuj tylko, gdy Last reset reason pokazuje Soft Reset.\n\nKontynuować?",
+    weak: (a, b) => `Słaby sygnał: updater słyszy repeater z ${a} dBm, repeater słyszy updater z ${b} dBm (zalecane lepiej niż −95 dBm).\n\nNa początku aktualizacji stary firmware zostanie skasowany. Jeśli transmisja się przerwie, repeater zostanie w bootloaderze, dopóki aktualizacja się nie zakończy.\n\nMimo to kontynuować?`,
+    confirm: (n, sz, id, b) => `Wgrać ${n} (${sz}) do repeatera ${id} (${b})?`,
+    confirmBl: (n, id, b) => `Zaktualizować BOOTLOADER repeatera ${id} (${b}) do ${n}?\n\nFirmware i ustawienia repeatera zostaną. Bootloader, który by się nie uruchomił, można naprawić tylko przez SWD: nową wersję najpierw wypróbuj na płytce na biurku.`,
+    rmQ: (n) => `Usunąć ${n} z updatera?`, rm: "Usuń",
+    unknown: (b) => `płytka ${b}`, noName: "(bez nazwy)",
+    results: {
+      "image accepted, the application starts": "Firmware przyjęty, repeater startuje.",
+      "put ota: not an application image (use the -app.bin file, not merged.bin)": "Zły plik: użyj -app.bin, nie merged.bin.",
+      "put ota: too large for the application partition": "Plik jest za duży dla updatera.",
+      "no answer to FINISH and no more beacons: probably updated": "Brak potwierdzenia, ale repeater już nie nadaje: prawdopodobnie gotowe.",
+      "no answer to FINISH, the repeater still beacons": "Repeater nie przyjął obrazu (nadal nadaje beacon).",
+      "cancelled": "Anulowano.", "no answer to START": "Repeater nie odpowiada (START).",
+      "no answer after the erase": "Repeater nie odpowiada po kasowaniu.",
+      "repeater lost (no acknowledgement for 60 s)": "Utracono połączenie (60 s bez potwierdzenia).",
+      "BAD_TOKEN": "Zły token.", "BAD_CRC": "Błąd CRC obrazu.", "INVALID_IMAGE": "Nieprawidłowy obraz dla tej płytki.",
+      "TOO_LARGE": "Firmware jest za duży.", "no firmware stored": "Brak firmware w updaterze.",
+      "put: all slots used, delete a firmware first": "Wszystkie 8 miejsc jest zajętych, najpierw usuń jakiś firmware.",
+      "put: no space, delete a firmware first": "W updaterze nie ma miejsca, najpierw usuń jakiś firmware.",
+      "end: all slots used, delete a firmware first": "Wszystkie 8 miejsc jest zajętych, najpierw usuń jakiś firmware.",
+      "end: CRC32 mismatch": "Dane uszkodziły się podczas przesyłania (CRC32), spróbuj ponownie.",
+      "wifi net add: 3 networks saved, remove one first": "Zapisane są 3 sieci, najpierw usuń jedną.",
+      "wifi scan: turn Wi-Fi on first": "Najpierw włącz Wi-Fi.",
+    },
+  },
 };
-let lang = (localStorage.getItem("ldfu.lang") || (navigator.language || "cs")).slice(0, 2) === "cs" ? "cs" : "en";
-const t = (k, ...a) => { const v = TX[lang][k] !== undefined ? TX[lang][k] : TX.cs[k]; return typeof v === "function" ? v(...a) : v; };
+// The language: the updater's own setting once it answers "info" (1.2.0 and newer: lang, lang_set,
+// langs), until then the last one used on this browser, or the browser's language.
+const LANG_NAMES = { en: "English", cs: "Čeština", sk: "Slovenčina", de: "Deutsch", pl: "Polski" };
+const LANG_LABEL = { en: "EN", cs: "CZ", sk: "SK", de: "DE", pl: "PL" };
+const LOCALE = { en: "en-GB", cs: "cs-CZ", sk: "sk-SK", de: "de-DE", pl: "pl-PL" };
+let lang = (() => { const l = (localStorage.getItem("ldfu.lang") || navigator.language || "en").slice(0, 2).toLowerCase(); return TX[l] ? l : "en"; })();
+// The site the page downloads from and names ({site}, {tool} in the texts): the updater's
+// "site" setting (1.2.0rc.3 and newer). The paths of the lists and files differ:
+// a file of ldfu.eu carries its own path ("local"), the bootloader and updater
+// files of tools.meshcore.cz sit under /api/ldfu/<part>/<version>/<name>.
+// ldfu.eu: its Cloudflare Pages address too, used when ldfu.eu itself cannot be reached.
+const SITES = {
+  ldfu: { name: "ldfu.eu", tool: "ldfu.eu/tool", fwName: "MeshCore + LDFU", bases: ["https://ldfu.eu", "https://ldfu-eu.pages.dev"],
+    fw: "/files/firmware/firmware.json", bl: "/files/bootloader/bootloader.json", upd: "/files/updater/updater.json", series: /-ldfu\.\d/,
+    help: (l) => `https://ldfu.eu/${l === "cs" ? "cs/" : ""}docs/` },
+  cz: { name: "tools.meshcore.cz", tool: "tools.meshcore.cz/ldfu", fwName: "MeshCore Czech", bases: ["https://tools.meshcore.cz"],
+    fw: "/api/firmware/manifest.json", bl: "/api/ldfu/bootloader/bootloader.json", upd: "/api/ldfu/updater/updater.json",
+    blFile: "/api/ldfu/bootloader/", updFile: "/api/ldfu/updater/", needLdfu: true, series: /-meshcz-/,
+    help: () => "https://tools.meshcore.cz/ldfu/napoveda" },
+};
+const siteId = () => (info && SITES[info.site] ? info.site : "ldfu");
+const site = () => SITES[siteId()];
+const siteText = (v) => (typeof v === "string" ? v.replace(/\{site\}/g, site().name).replace(/\{tool\}/g, site().tool).replace(/\{fw\}/g, site().fwName) : v);
+// a text missing in a language: the English one
+const t = (k, ...a) => { const v = TX[lang][k] !== undefined ? TX[lang][k] : TX.en[k]; return siteText(typeof v === "function" ? v(...a) : v); };
 const msgText = (m) => TX[lang].results[m] || m;
 const $ = (id) => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
 const kb = (n) => `${Math.round(n / 1024)} KB`;
 
-// ---- boards (as on tools.meshcore.cz/ldfu) ----
+// ---- boards (as in the web tools) ----
 const BOARDS = {
   1: { name: "Heltec T114", ids: ["Heltec_t114_repeater", "Heltec_t114_without_display_repeater"] },
   2: { name: "RAK4631 / WisMesh", ids: ["RAK_4631_repeater"] },
@@ -697,7 +1271,9 @@ let up = null;              // a firmware on its way into the updater: { name, s
 let offWhy = "";            // the updater said it powers off
 let hist = null;            // update history from the updater (newest first), null until "history" answered
 let histNext = [];
-const otaTools = { state: "", data: null };   // the stable updater on tools.meshcore.cz (pages through another network)
+let updTok = null, updTokNext = [];                     // tokens kept in the updater: ids only ("token")
+const remember = new Set();                             // repeaters whose typed token goes into the updater
+const otaTools = { state: "", data: null, base: "" };   // the stable updater on the site (pages through another network)
 const busy = () => !!(job && !job.done) || !!(up && (up.state === "dl" || up.state === "up"));
 
 // ---- link ----
@@ -727,7 +1303,7 @@ function onAuth(e) {
     authed = true; own = e.own !== false;
     setLocked(false);
     send(`time ${Math.floor(Date.now() / 1000)}`);
-    ["info", "fw", "list", "wifi", "ble", "history"].forEach(send);
+    ["info", "fw", "list", "wifi", "ble", "history", "token"].forEach(send);
     renderFwSources();
     if (!own && !tools.state) loadTools();
     return;
@@ -775,13 +1351,20 @@ function onLine(line) {
   switch (e.ev) {
     case "auth": if (e.need) onAuth({ ok: null }); else onAuth(e); break;
     case "hello": ["info", "fw", "wifi", "ble"].forEach(send); break;
-    case "info": info = e; renderHead(); renderSettings(); renderInfo(); renderOta(); renderCmd(); break;
+    case "info":
+      info = e;
+      if (e.lang && TX[e.lang] && e.lang !== lang) { lang = e.lang; localStorage.setItem("ldfu.lang", lang); applyLang(); }
+      siteChanged();
+      renderHead(); renderSettings(); renderInfo(); renderOta(); renderCmd(); renderLangAsk(); renderLangSel(); renderTokens();
+      break;
     case "beacon": reps.set(e.id, Object.assign(e, { at: Date.now() - (e.age || 0) * 1000 })); renderReps(); renderTools(); break;
     case "fw": fwsNext.push(e); break;
     case "fw_end": fws = fwsNext; fwsNext = []; fwsEnd = e; renderFws(); renderTools(); renderReps(); renderInfo(); break;
     case "end": if (e.kind === "bin") send("fw"); break;
     case "ota": if (e.state === "restart") { offWhy = ""; log(t("otaDone", up ? up.name : "firmware"), "ok"); } break;
     case "hist": histNext.push(e); break;
+    case "token": updTokNext.push(e); break;
+    case "token_end": updTok = updTokNext; updTokNext = []; renderTokens(); renderReps(); renderCmd(); break;
     case "hist_end": hist = histNext; histNext = []; renderHist(); break;
     case "hist_add": if (hist) { hist.unshift(e); hist.length = Math.min(hist.length, 30); renderHist(); } break;
     case "wifi": wifi = Object.assign(e, { at: Date.now() }); renderSettings(); renderInfo(); break;
@@ -858,7 +1441,7 @@ function renderReps() {
   renderTabs();
   const box = $("reps");
   for (const [id, c] of cards) if (!reps.has(id)) { c.card.remove(); cards.delete(id); }
-  let hint = box.querySelector("p.mut");
+  let hint = box.querySelector(":scope > p.mut");   // the "none heard" line, not a line inside a card
   if (!reps.size) { if (!hint) box.appendChild(el("p", "mut", t("noReps"))); else hint.textContent = t("noReps"); return; }
   if (hint) hint.remove();
   for (const r of reps.values()) {
@@ -896,10 +1479,35 @@ function renderReps() {
     } else if (openId !== r.id && c.form) { c.form.remove(); c.form = null; }
     if (c.go) c.go.disabled = busy() || !fws.length;
     if (c.get) c.get.disabled = busy();
+    if (c.form) renderEst(r, c);
   }
 }
+// ---- how long an update takes, roughly ----
+// From the updater's last successful updates (bytes per second, erase included; the median of the last
+// ten bigger ones), else from the protocol: about 45 kbps net (docs/PROTOCOL.md) plus the erase.
+// A weak signal (retries) makes it longer.
+function estSecs(size, r) {
+  const rates = (hist || []).filter((h) => h.ok && h.secs > 0 && h.size > 50000).slice(0, 10).map((h) => h.size / h.secs).sort((a, b) => a - b);
+  const fromHist = rates.length > 0;
+  let secs = fromHist ? size / rates[Math.floor(rates.length / 2)] : 10 + size / 5000;
+  const weak = !!r && (r.rssi <= WEAK || (r.rrssi && r.rrssi <= WEAK));
+  if (weak) secs *= 1.5;
+  return { secs, fromHist, weak };
+}
+function estText(size, r) {
+  const e = estSecs(size, r);
+  return t("est", Math.max(1, Math.round(e.secs / 60)), e.fromHist) + (e.weak ? t("estWeak") : "");
+}
+const pickFor = (r) => (picks.has(r.id) ? fws.find((f) => f.slot === picks.get(r.id)) : fwFor(r));
+function renderEst(r, c) {
+  const pick = pickFor(r);
+  const text = pick ? estText(pick.size, r) : "";
+  if (c.est.textContent !== text) c.est.textContent = text;
+}
 // the form is made again only when what it offers changes (firmwares, token needed, tools list, language)
-const formKey = (r) => `${lang}|${r.flags & F_TOKEN}|${sentTokenFor(r)}|${fws.map((f) => f.slot + ":" + f.crc).join()}|${tools.state}|${own}`;
+const formKey = (r) => `${lang}|${r.flags & F_TOKEN}|${sentTokenFor(r)}|${fws.map((f) => f.slot + ":" + f.crc).join()}|${tools.state}|${own}|${hasUpdTok(r)}|${tokOn()}`;
+const tokOn = () => !!(info && info.tokens);   // 1.2.0rc.5+: the updater keeps tokens ("token")
+const hasUpdTok = (r) => !!updTok && updTok.some((k) => k.id === r.id || k.id === "any");
 function form(r, c) {
   const f = el("div");
   c.get = null;
@@ -923,14 +1531,25 @@ function form(r, c) {
   if (!fws.length) sel.appendChild(el("option", "", t("noFw")));
   for (const x of fws) { const o = el("option", "", fwLabel(x)); o.value = x.slot; if (cur && cur.slot === x.slot) o.selected = true; sel.appendChild(o); }
   if (!cur && fws.length) { const o = el("option", "", "—"); o.value = ""; o.selected = true; sel.prepend(o); }
-  sel.onchange = () => picks.set(r.id, Number(sel.value) || 0);
+  sel.onchange = () => { picks.set(r.id, Number(sel.value) || 0); renderEst(r, c); };
   f.appendChild(sel);
+  c.est = el("p", "mut");
+  f.appendChild(c.est);
+  renderEst(r, c);
   f.appendChild(el("label", "", t(r.flags & F_TOKEN ? "token" : "tokenOpt")));
   const tok = el("input", "mono");
   tok.maxLength = 19; tok.autocomplete = "off"; tok.spellcheck = false; tok.setAttribute("autocapitalize", "characters");
   tok.value = tokenFor(r);
   tok.oninput = () => tokens.set(r.id, tok.value);
+  if (hasUpdTok(r)) tok.placeholder = t("tokStored");
   f.appendChild(tok);
+  if (tokOn()) {
+    const lab = el("label", "chk"), box = el("input");
+    box.type = "checkbox"; box.checked = remember.has(r.id);
+    box.onchange = () => { if (box.checked) remember.add(r.id); else remember.delete(r.id); };
+    lab.append(box, " " + t("tokSave"));
+    f.appendChild(lab);
+  }
   const acts = el("div", "actions");
   const go = el("button", "", t("update"));
   go.disabled = busy() || !fws.length;
@@ -943,9 +1562,10 @@ function form(r, c) {
 
 // ---- the command for the repeater: start ldfu ota <MHz> <token> ----
 // Own token (firmware newer than v1.19.0.03): the page makes it before the command goes to the repeater, so a
-// lost answer does not matter. cmdDraft is the command shown; copied, it becomes cmdSent (kept CMD_KEEP_MS, also
-// over a reload) and fills the token of repeaters that require one; a successful update with it drops it.
-const CMD_KEY = "ldfu.cmd", CMD_KEEP_MS = 30 * 60 * 1000, CMD_DEFAULT_MHZ = "869.525";
+// lost answer does not matter. cmdDraft is the command shown; copied, it becomes cmdSent (kept in this browser,
+// also over a reload) and fills the token of repeaters that require one until an update with it succeeds, at
+// most CMD_KEEP_MS (a repeater left in "start ldfu ota" waits for its token; the next day a new command is better).
+const CMD_KEY = "ldfu.cmd", CMD_KEEP_MS = 24 * 60 * 60 * 1000, CMD_DEFAULT_MHZ = "869.525";
 let cmdDraft = null, cmdSent = null, cmdFlash = "";
 function newToken() {   // 8 random bytes (getRandomValues works without a secure context), never all zero
   const b = new Uint8Array(8);
@@ -985,7 +1605,9 @@ function renderCmd() {
   $("cmdCopy").textContent = cmdFlash || t("cmdCopy");
   const live = cmdLive();
   $("cmdState").textContent = live && live.token === cmdDraft.token
-    ? t("cmdSent", new Date(live.at + CMD_KEEP_MS).toLocaleTimeString(lang, { hour: "2-digit", minute: "2-digit" })) : t("cmdNotSent");
+    ? t("cmdSent", new Date(live.at + CMD_KEEP_MS).toLocaleString(LOCALE[lang] || "en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }))
+    : t("cmdNotSent");
+  if (live && live.token === cmdDraft.token && updTok && updTok.some((k) => k.id === "any")) $("cmdState").textContent += " " + t("cmdUpd");
 }
 // the page is usually not a secure context (http on the updater's Wi-Fi): no navigator.clipboard, so execCommand
 function copyText(text) {
@@ -1002,6 +1624,7 @@ function cmdTake() {   // the command was copied (button or by hand): its token 
   const freq = cmdFreq(cmdDraft.freq);
   if (!freq) return;
   setCmdSent({ token: cmdDraft.token, freq, at: Date.now() });
+  if (tokOn()) send(`token set any ${cmdDraft.token}`);
   renderCmd(); renderReps();
 }
 $("cmdCopy").onclick = () => {
@@ -1019,30 +1642,39 @@ $("cmdNew").onclick = () => { cmdDraft = { ...cmdDraft, token: newToken() }; ren
 $("cmdFreq").oninput = () => { cmdDraft.freq = $("cmdFreq").value.trim(); cmdDraft.auto = false; renderCmd(); };
 
 // ---- update ----
-function start(id) {
+// the checks before an update: { r, pick, token, name } or null (told the user why)
+function prepare(id) {
   const r = reps.get(id);
-  if (!r || busy()) return;
-  const fromCmd = !tokens.has(id) && !!sentTokenFor(r);
+  if (!r || busy()) return null;
   const token = tokenFor(r).replace(/\s/g, "").toUpperCase();
-  if (token && !/^[0-9A-F]{16}$/.test(token)) return alert(t("errToken"));
-  if ((r.flags & F_TOKEN) && !token) return alert(t("errTokenReq"));
-  const pick = picks.has(id) ? fws.find((f) => f.slot === picks.get(id)) : fwFor(r);
-  if (!pick) return alert(t("errNoFw"));
-  if (r.board === YOMA && !confirm(t("yoma"))) return;
+  if (token && !/^[0-9A-F]{16}$/.test(token)) return alert(t("errToken")), null;
+  if ((r.flags & F_TOKEN) && !token && !hasUpdTok(r)) return alert(t("errTokenReq")), null;
+  const pick = pickFor(r);
+  if (!pick) return alert(t("errNoFw")), null;
+  if (r.board === YOMA && !confirm(t("yoma"))) return null;
   const name = pick.name || t("noName");
   if (isBl(pick)) {
-    if (!(r.flags & F_BLCOPY)) return alert(t(r.flags & F_BLUP ? "errBlOld" : "errBlFlag"));
+    if (!(r.flags & F_BLCOPY)) return alert(t(r.flags & F_BLUP ? "errBlOld" : "errBlFlag")), null;
     const b = fwBoards(pick);
     if (!b || !b.includes(r.board)) {
       const e22p = r.board === 5 && (b || []).some((x) => x === 6 || x === 7);
-      return alert(t("errBlBoard", name, boardName(r.board)) + (e22p ? "\n\n" + t("errBlE22p") : ""));
+      return alert(t("errBlBoard", name, boardName(r.board)) + (e22p ? "\n\n" + t("errBlE22p") : "")), null;
     }
   } else {
     const b = fwBoards(pick);
-    if (b && !b.includes(r.board) && !confirm(t("mismatch", name, boardName(r.board)))) return;
+    if (b && !b.includes(r.board) && !confirm(t("mismatch", name, boardName(r.board)))) return null;
   }
+  // "keep the token in the updater": sent before the update needs it
+  if (token && remember.has(id)) send(`token set ${id} ${token}`);
+  return { r, pick, token, name };
+}
+function start(id) {
+  const p = prepare(id);
+  if (!p) return;
+  const { r, pick, token, name } = p;
+  const fromCmd = !tokens.has(id) && !!sentTokenFor(r);
   if ((r.rssi <= WEAK || (r.rrssi && r.rrssi <= WEAK)) && !confirm(t("weak", r.rssi, r.rrssi || "–"))) return;
-  if (!confirm(isBl(pick) ? t("confirmBl", name, id, boardName(r.board)) : t("confirm", name, kb(pick.size), id, boardName(r.board)))) return;
+  if (!confirm((isBl(pick) ? t("confirmBl", name, id, boardName(r.board)) : t("confirm", name, kb(pick.size), id, boardName(r.board))) + "\n\n" + estText(pick.size, r))) return;
   job = { id, board: r.board, fw: pick, t0: Date.now(), dataT: 0, dataBase: 0, base: 0, total: Math.ceil(pick.size / CHUNK), stage: t("upStart"), fromCmd };
   if (!send(`flash ${id} ${pick.slot}${token ? " " + token : ""}`)) { job = null; return; }
   renderJob(); renderReps(); renderBusy();
@@ -1071,6 +1703,23 @@ function onDone(e) {
   renderJob(); renderReps(); renderBusy();
   send("fw");
 }
+function renderTokens() {
+  $("tokSec").hidden = !tokOn();
+  const box = $("tokList");
+  $("tokClear").disabled = !updTok || !updTok.length;
+  if (!updTok || !updTok.length) { box.replaceChildren(el("p", "mut", t("tokNone"))); return; }
+  box.replaceChildren(...updTok.map((k) => {
+    const row = el("div", "fw"), any = k.id === "any", r = any ? null : reps.get(k.id);
+    const n = el("span", "n", any ? t("tokAnyName") : `${r ? boardName(r.board) + " " : ""}${k.id}`);
+    if (any && k.at) n.appendChild(el("small", "", t("tokUntil", new Date((k.at + 86400) * 1000).toLocaleString(LOCALE[lang] || "en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }))));
+    row.appendChild(n);
+    const b = el("button", "sec small", t("rm"));
+    b.onclick = () => send(`token rm ${k.id}`);
+    row.appendChild(b);
+    return row;
+  }));
+}
+$("tokClear").onclick = () => { if (confirm(t("tokClearQ"))) send("token clear"); };
 const jobPct = () => (job && job.total ? Math.min(100, Math.round((100 * job.base) / job.total)) : 0);
 function renderJob() {
   const s = $("job");
@@ -1099,7 +1748,10 @@ function renderJob() {
 
 // ---- firmware in the updater ----
 function renderFws() {
-  const box = $("fws");
+  const box = $("fws"), plan = newerPlan();
+  $("fwsNew").hidden = !plan.length;
+  $("fwsNewText").textContent = plan.length ? t("newerT", plan.length) : "";
+  $("fwsNewGo").disabled = busy() || !info;
   box.textContent = "";
   if (!fws.length) box.appendChild(el("p", "mut", t("noFw")));
   for (const f of fws) {
@@ -1108,6 +1760,8 @@ function renderFws() {
     const n = el("span", "n", (isBl(f) ? t("tagBl") : "") + (f.name || t("noName")));
     const b = fwBoards(f);
     n.appendChild(el("small", "", kb(f.size) + (b ? " · " + b.map(boardName).join(", ") : "")));
+    const nw = plan.find((x) => x.old.slot === f.slot);
+    if (nw) n.appendChild(el("small", "warn", t("newerRow", nw.ver)));
     row.appendChild(n);
     const rm = el("button", "sec small", t("rm"));
     rm.disabled = busy();
@@ -1118,10 +1772,10 @@ function renderFws() {
   $("fwsFree").textContent = fwsEnd ? t("free", fwsEnd.free, fwsEnd.count, fwsEnd.slots) : "";
 }
 
-// ---- firmware from tools.meshcore.cz (only when the page came through another network with the internet) ----
-const TOOLS = "https://tools.meshcore.cz";
-const FW_MIN = [1, 19, 0, 3];   // the first stable release with "start ldfu ota"
-const tools = { state: "", fw: null, bl: null };   // state: "" | loading | ok | net | old
+// ---- firmware from the site (only when the page came through another network with the internet) ----
+const FW_MIN = [1, 19, 0, 3];   // tools.meshcore.cz: the first stable MeshCore Czech with "start ldfu ota"
+// state: "" | loading | ok | net | old; site: the site the lists came from; fwBase, blBase: the address that answered
+const tools = { state: "", site: "", fw: null, bl: null, fwBase: "", blBase: "" };
 function hasLdfu(v) {
   const m = /^v?(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(String(v || ""));
   if (!m) return false;
@@ -1154,16 +1808,38 @@ async function fetchBytes(url, onPct, size) {
   } finally { clearTimeout(timer); }
 }
 const getJson = async (url) => JSON.parse(new TextDecoder().decode(await fetchBytes(url)));
+// a list of the site: from the first of its addresses that answers; null when none does
+async function siteJson(path) {
+  for (const base of site().bases) {
+    try { return { base, data: await getJson(base + path) }; } catch (e) { /* the next address */ }
+  }
+  return null;
+}
+// the address of a file of the site: its own path, else the tools.meshcore.cz place of the part
+const fileUrl = (base, f, dir, ver) => base + (f.local || `${dir}${ver}/${f.name}`);
 async function loadTools() {
-  if (tools.state === "loading") return;
-  tools.state = "loading";
+  if (tools.state === "loading" || !info) return;   // the site comes with "info"
+  const s = site();
+  tools.state = "loading"; tools.site = siteId();
   renderTools();
-  const [fw, bl] = await Promise.all([getJson(TOOLS + "/api/firmware/manifest.json").catch(() => null),
-    getJson(TOOLS + "/api/ldfu/bootloader/bootloader.json").catch(() => null)]);
-  tools.fw = fw && hasLdfu(fw.version) && Array.isArray(fw.boards) ? fw : null;
-  tools.bl = bl && bl.version && Array.isArray(bl.boards) ? bl : null;
-  tools.state = !fw && !bl ? "net" : tools.fw || tools.bl ? "ok" : "old";
-  renderTools(); renderReps();
+  const [fw, bl] = await Promise.all([siteJson(s.fw), siteJson(s.bl)]);
+  if (tools.site !== siteId()) { tools.state = ""; loadTools(); return; }   // the site changed meanwhile
+  const f = fw && fw.data, b = bl && bl.data;
+  tools.fw = f && (!s.needLdfu || hasLdfu(f.version)) && Array.isArray(f.boards) ? f : null;
+  tools.bl = b && b.version && Array.isArray(b.boards) ? b : null;
+  tools.fwBase = fw ? fw.base : ""; tools.blBase = bl ? bl.base : "";
+  tools.state = !f && !b ? "net" : tools.fw || tools.bl ? "ok" : "old";
+  renderTools(); renderReps(); renderFws();
+}
+// the site setting changed (or came with the first "info"): texts, lists and the updater offer again
+let siteSeen = "";
+function siteChanged() {
+  if (siteSeen === siteId()) return;
+  siteSeen = siteId();
+  if (tools.state && tools.state !== "loading") { tools.state = ""; tools.fw = tools.bl = null; }
+  if (otaTools.state !== "loading") { otaTools.state = ""; otaTools.data = null; }
+  if (authed && !own) loadTools();
+  applyLang();
 }
 // Flasher boards with an LDFU board, each once
 function toolsFwBoards() {
@@ -1238,10 +1914,10 @@ function renderTools() {
   const boards = Object.keys(BOARDS).map(Number).filter((k) => BOARDS[k].ids.some((id) => BOARDS[pick].ids.includes(id)));
   for (const x of fw) {
     const variant = fw.length > 1 ? ` (${t(/without_display/i.test(x.id) ? "vNoDisp" : "vDisp")})` : "";
-    parts.push(toolsRow(t("toolsFw", tools.fw.version) + variant, x.files.dfu, TOOLS + x.files.dfu.local, tools.fw.version, boards, t("dlFw")));
+    parts.push(toolsRow(t("toolsFw", tools.fw.version) + variant, x.files.dfu, tools.fwBase + x.files.dfu.local, tools.fw.version, boards, t("dlFw")));
   }
   if (bl) {
-    parts.push(toolsRow(t("toolsBl", tools.bl.version), bl.files.radio, `${TOOLS}/api/ldfu/bootloader/${tools.bl.version}/${bl.files.radio.name}`,
+    parts.push(toolsRow(t("toolsBl", tools.bl.version), bl.files.radio, fileUrl(tools.blBase, bl.files.radio, site().blFile, tools.bl.version),
       tools.bl.version, [pick], t("dlBl")));
     parts.push(el("p", "mut", t("toolsBlHint")));
   }
@@ -1249,17 +1925,83 @@ function renderTools() {
   panel.replaceChildren(...parts);
 }
 $("toolsReload").onclick = () => loadTools();
-// a file of tools: downloaded, checked (size, SHA-256), unpacked, stored in the updater
+// a file of the site: downloaded, checked (size, SHA-256), unpacked, stored in the updater
 async function fromTools(f, ver, url) {
   if (busy()) return;
   setUp({ name: f.name, state: "dl", pct: 0 });
   try {
-    const u8 = await fetchBytes(url || TOOLS + f.local, (p) => setUp({ pct: p }), f.size);
+    const u8 = await fetchBytes(url, (p) => setUp({ pct: p }), f.size);
     if (f.size && u8.length !== f.size) fail("eSize");
     if (sha256(u8) !== String(f.sha256).toLowerCase()) fail("eSha");
     await store(await parseFirmware(f.name, u8));
   } catch (e) { upFailed(e); }
 }
+
+// ---- stored files with a newer version on the site (only through another network) ----
+// Firmware: the same board id and the same series as the site offers (MeshCore Czech -meshcz-,
+// MeshCore + LDFU -ldfu.N); bootloader: the same board. Only a newer version: a test build stored by
+// hand stays. The version is read from the file name.
+function relKey(v) {
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:\.(\d+))?(?:rc\.?(\d+))?(?:-ldfu\.(\d+))?$/.exec(String(v || ""));
+  return m ? [1, 2, 3, 4].map((i) => Number(m[i] || 0)).concat(m[5] === undefined ? 1e9 : Number(m[5]), Number(m[6] || 0)) : null;
+}
+function relNewer(a, b) {
+  const x = relKey(a), y = relKey(b);
+  if (!x || !y) return false;
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] > y[i];
+  return false;
+}
+const nameVer = (n) => { const m = /(?:^|[-_])v?(\d+\.\d+\.\d+(?:\.\d+)?(?:rc\.?\d+)?(?:-ldfu\.\d+)?)(?=[-_.])/.exec(n || ""); return m ? m[1] : ""; };
+function newerPlan() {
+  if (own || tools.state !== "ok" || !fwsEnd) return [];
+  const s = site(), out = [];
+  for (const f of fws) {
+    const have = nameVer(f.name);
+    if (!have) continue;
+    let file = null, url = "";
+    if (isBl(f)) {
+      const b = (blBoards(f.name) || [])[0], x = b ? blFile(b) : null;
+      if (!x) continue;
+      file = x.files.radio; url = fileUrl(tools.blBase, file, s.blFile, tools.bl.version);
+    } else {
+      if (!tools.fw || !s.series.test(f.name)) continue;
+      const x = tools.fw.boards.find((b) => f.name.startsWith(b.id + "-") && b.files && b.files.dfu && b.files.dfu.local);
+      if (!x) continue;
+      file = x.files.dfu; url = tools.fwBase + file.local;
+    }
+    const ver = nameVer(file.name);
+    if (fws.some((g) => g.name === cleanName(file.name)) || !relNewer(ver, have)) continue;   // stored already, or not newer
+    out.push({ old: f, file, ver, url });
+  }
+  return out;
+}
+const refreshFws = () => request("fw", (e) => e.ev === "fw_end");
+// downloaded and checked first; the old one goes before the new one only when there is no room for both
+$("fwsNewGo").onclick = async () => {
+  const plan = newerPlan();
+  if (!plan.length || busy() || !info) return;
+  if (!confirm(t("newerQ", plan.map((p) => `${p.old.name} → ${p.ver}`).join("\n")))) return;
+  let n = 0;
+  for (const p of plan) {
+    setUp({ name: p.file.name, state: "dl", pct: 0 });
+    try {
+      const u8 = await fetchBytes(p.url, (x) => setUp({ pct: x }), p.file.size);
+      if (p.file.size && u8.length !== p.file.size) fail("eSize");
+      if (sha256(u8) !== String(p.file.sha256).toLowerCase()) fail("eSha");
+      const fw = await parseFirmware(p.file.name, u8);
+      await refreshFws();
+      const room = fwsEnd && fwsEnd.count < fwsEnd.slots && fwsEnd.free >= fw.dat.length + fw.bin.length + 8192;
+      if (!room) await request(`rm ${p.old.slot}`, (e) => e.ev === "fw_end");
+      await store(fw);
+      await refreshFws();
+      const old = fws.find((f) => f.slot === p.old.slot && f.name === p.old.name);
+      if (room && old) await request(`rm ${old.slot}`, (e) => e.ev === "fw_end");
+      n++;
+    } catch (e) { upFailed(e); break; }
+  }
+  if (n) log(t("newerDone", n), "ok");
+  renderFws();
+};
 
 // ---- a .zip from this device into the updater ----
 $("file").onchange = async () => {
@@ -1270,7 +2012,7 @@ $("file").onchange = async () => {
   try { await store(await parseFirmware(file.name, new Uint8Array(await file.arrayBuffer()))); } catch (e) { upFailed(e); }
 };
 
-// ---- storing in the updater (put / w / end, as tools.meshcore.cz/ldfu does over USB and Bluetooth) ----
+// ---- storing in the updater (put / w / end, as the web tools do over USB and Bluetooth) ----
 async function putPart(kind, bytes, name, base, total) {
   await request(`put ${kind} ${bytes.length}${name ? " " + name : ""}`, (e) => e.ev === "put");
   const inflight = [];
@@ -1328,6 +2070,7 @@ function renderSettings() {
   if (info && document.activeElement !== $("power")) $("power").value = info.power;
   const m = wifi ? wifi.mode : info && info.wifi ? info.wifi.mode : "auto";
   if (document.activeElement !== $("wmode")) $("wmode").value = m;
+  if (document.activeElement !== $("site")) $("site").value = siteId();
   if (wifi) {
     $("wpass").textContent = wifi.pass;
     $("wdef").hidden = !wifi.default;
@@ -1349,6 +2092,7 @@ $("saveRadio").onclick = () => {
   if (info && isFinite(mhz) && Math.round(mhz * 1e6) !== info.freq) send(`freq ${Math.round(mhz * 1e3) * 1000}`);
   if (info && isFinite(p) && p !== info.power) send(`power ${p}`);
 };
+$("site").onchange = () => { if (info) send(`site ${$("site").value}`); };
 $("wmode").onchange = () => {
   const v = $("wmode").value;
   if (v === "off" && !confirm(t("wOffQ"))) { renderSettings(); return; }
@@ -1447,11 +2191,11 @@ $("otaFile").onchange = async () => {
 async function loadOtaTools() {
   if (otaTools.state === "loading" || otaTools.state === "ok") return;
   otaTools.state = "loading";
-  try {
-    const j = await getJson(TOOLS + "/api/ldfu/updater/updater.json");
-    otaTools.data = j && j.version && Array.isArray(j.boards) ? j : null;
-    otaTools.state = otaTools.data ? "ok" : "net";
-  } catch (e) { otaTools.state = "net"; }
+  const id = siteId(), r = await siteJson(site().upd), j = r && r.data;
+  if (id !== siteId()) { otaTools.state = ""; renderOta(); return; }   // the site changed meanwhile
+  otaTools.data = j && j.version && Array.isArray(j.boards) ? j : null;
+  otaTools.base = r ? r.base : "";
+  otaTools.state = otaTools.data ? "ok" : "net";
   renderOta();
 }
 $("otaToolsGo").onclick = async () => {
@@ -1461,7 +2205,7 @@ $("otaToolsGo").onclick = async () => {
   if (!confirm(t("otaQ", f.name))) return;
   setUp({ name: f.name, state: "dl", pct: 0, ota: true });
   try {
-    const u8 = await fetchBytes(`${TOOLS}/api/ldfu/updater/${d.version}/${f.name}`, (p) => setUp({ pct: p }), f.size);
+    const u8 = await fetchBytes(fileUrl(otaTools.base, f, site().updFile, d.version), (p) => setUp({ pct: p }), f.size);
     if (f.size && u8.length !== f.size) fail("eSize");
     if (sha256(u8) !== String(f.sha256).toLowerCase()) fail("eSha");
     await otaFlash(f.name, u8);
@@ -1487,11 +2231,12 @@ function renderOta() {
 // ---- update history ----
 function renderHist() {
   const box = $("hist");
+  $("histCsv").hidden = !hist || !hist.length;
   if (!hist) { box.replaceChildren(); return; }
   if (!hist.length) { box.replaceChildren(el("p", "mut", t("hNone"))); return; }
   box.replaceChildren(...hist.map((h) => {
     const d = el("div");
-    const when = h.t ? new Date(h.t * 1000).toLocaleString(lang === "cs" ? "cs-CZ" : "en-GB") : t("hNoTime");
+    const when = h.t ? new Date(h.t * 1000).toLocaleString(LOCALE[lang] || "en-GB") : t("hNoTime");
     const board = BOARDS[h.board] ? BOARDS[h.board].name : h.board ? `#${h.board}` : "";
     d.append(el("div", "mut", when),
       el("div", h.ok ? "ok" : "bad", t("hLine", board, h.id, h.name || (h.type === "bl" ? "bootloader" : "firmware"), h.ok, msgText(h.msg), h.secs || 0)));
@@ -1500,6 +2245,22 @@ function renderHist() {
   }));
 }
 $("histClear").onclick = () => { if (confirm(t("hClearQ"))) send("history clear"); };
+// the history as a CSV file (";" as in the spreadsheets of the page's languages but English; UTF-8 with BOM)
+$("histCsv").onclick = () => {
+  if (!hist || !hist.length) return;
+  const q = (v) => { const x = String(v === undefined || v === null ? "" : v); return /[";\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x; };
+  const iso = (u) => { if (!u) return ""; const d = new Date(u * 1000), p = (n) => String(n).padStart(2, "0");
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`; };
+  const rows = [["time", "repeater", "board", "file", "type", "size", "result", "message", "seconds", "rssi", "rssi_repeater"]];
+  for (const h of hist) rows.push([iso(h.t), h.id, BOARDS[h.board] ? BOARDS[h.board].name : h.board || "", h.name || "", h.type || "",
+    h.size || "", h.ok ? "ok" : "failed", h.ok ? "" : msgText(h.msg), h.secs || "", h.rssi || "", h.rrssi || ""]);
+  const csv = "\ufeff" + rows.map((r) => r.map(q).join(";")).join("\r\n") + "\r\n";
+  const a = el("a");
+  a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  a.download = `ldfu-history-${info ? info.board : "updater"}-${iso(Date.now() / 1000).slice(0, 10)}.csv`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+};
 
 // ---- info ----
 function renderInfo() {
@@ -1515,22 +2276,59 @@ function renderInfo() {
   if (wifi) rows.push([t("iWifi"), t("iWifiOn", wifi.ssid, wifi.ip)]);
   if (sta && sta.state === "up") rows.push([t("iNet"), `${sta.ssid} · ${sta.ip} · ${sta.host}`]);
   if (ble) rows.push([t("iBle"), ble.name]);
-  $("infoList").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", "", k), el("dd", "", String(v))]));
+  const proj = el("a", "", "github.com/mesh-cz");
+  proj.href = "https://github.com/mesh-cz"; proj.target = "_blank"; proj.rel = "noopener";
+  rows.push([t("iProj"), proj]);
+  if (info) rows.push([t("iSite"), site().name]);
+  $("infoList").replaceChildren(...rows.flatMap(([k, v]) => [el("dt", "", k), v instanceof Node ? (() => { const d = el("dd"); d.append(v); return d; })() : el("dd", "", String(v))]));
 }
 
 // ---- texts on the page ----
+// The languages the updater knows (an older one: those of this page)
+const langList = () => ((info && info.langs) ? info.langs.split(",") : Object.keys(LANG_NAMES)).filter((l) => TX[l]);
+
+// Set by the page: on the updater (1.2.0 and newer, its "info" answer brings it here), else only here
+function setLang(l) {
+  if (!TX[l]) return;
+  if (info && info.lang !== undefined && ws && ws.readyState === 1) { send(`lang ${l}`); return; }
+  lang = l; localStorage.setItem("ldfu.lang", lang); applyLang();
+}
+
+// The language picker in the header: the languages of the updater (its "info" brings them)
+function renderLangSel() {
+  const sel = $("lang"), list = langList();
+  if (sel.dataset.list !== list.join()) {
+    sel.replaceChildren(...list.map((l) => { const o = el("option", "", LANG_LABEL[l] || l.toUpperCase()); o.value = l; o.title = LANG_NAMES[l] || l; return o; }));
+    sel.dataset.list = list.join();
+  }
+  sel.value = lang;
+}
+
+// A new updater asks once: which language (display and page)
+function renderLangAsk() {
+  const ask = !!(info && info.lang_set === false);
+  $("langAsk").hidden = !ask;
+  if (!ask) return;
+  $("langAskBtns").replaceChildren(...langList().map((l) => {
+    const b = el("button", l === lang ? "" : "sec", LANG_NAMES[l] || l);
+    b.onclick = () => setLang(l);
+    return b;
+  }));
+}
+
 function applyLang() {
   document.documentElement.lang = lang;
-  $("lang").textContent = lang === "cs" ? "EN" : "CZ";
+  $("helpLink").href = site().help(lang);
+  renderLangSel();
   document.querySelectorAll("[data-t]").forEach((e) => { e.textContent = t(e.dataset.t); });
   for (const o of $("wmode").options) o.textContent = t("m." + o.value);
   $("abort").textContent = t("abort");
   $("jobClose").textContent = t("close");
   for (const c of cards.values()) c.chipKey = "";
-  renderReps(); renderFws(); renderTools(); renderSettings(); renderNets(); renderScan(); renderJob(); renderInfo(); renderOta(); renderHist(); renderCmd();
+  renderReps(); renderFws(); renderTools(); renderSettings(); renderNets(); renderScan(); renderJob(); renderInfo(); renderOta(); renderHist(); renderCmd(); renderLangAsk(); renderTokens();
   if (up && !$("up").hidden) setUp({});
 }
-$("lang").onclick = () => { lang = lang === "cs" ? "en" : "cs"; localStorage.setItem("ldfu.lang", lang); applyLang(); };
+$("lang").onchange = () => { const l = $("lang").value; $("lang").value = lang; setLang(l); };
 
 setInterval(() => { renderReps(); renderSettings(); if (job && !job.done) renderJob(); }, 1000);
 setInterval(() => { if (ws && ws.readyState === 1) { send("wifi"); send("info"); } }, 60000);

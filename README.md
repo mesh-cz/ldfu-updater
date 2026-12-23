@@ -1,5 +1,7 @@
 # LDFU updater
 
+[![Ko-fi: Podpořte vývoj · Support](https://img.shields.io/badge/Ko--fi-Podpo%C5%99te%20v%C3%BDvoj%20%C2%B7%20Support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/wamidev)
+
 **CZ** · [EN](#en)
 
 Aktualizace firmwaru nRF52840 repeaterů MeshCore rádiem (SX1262, GFSK) z updateru
@@ -10,7 +12,7 @@ vlastní webová stránka přes Wi-Fi.
 
 **Co je LDFU, jak funguje, specifikace protokolu, přechod z OTAFIX a kompatibilní
 verze:** repozitář **LDFU**. Bootloader repeateru: repozitář `ldfu-bootloader`.
-Webová stránka pro ovládání updateru: <https://tools.meshcore.cz/ldfu> (USB, Bluetooth)
+Webová stránka pro ovládání updateru: <https://ldfu.eu/tool/> nebo <https://tools.meshcore.cz/ldfu> (USB, Bluetooth)
 nebo stránka v updateru přes jeho Wi-Fi `LDFU-XXXX` (<http://192.168.111.1>).
 
 Repeater potřebuje **LDFU bootloader** a firmware s příkazem `start ldfu ota [freq]`
@@ -20,9 +22,11 @@ Repeater potřebuje **LDFU bootloader** a firmware s příkazem `start ldfu ota 
 Telefon/PC ── BLE, Web Serial nebo Wi-Fi ── LDFU updater (Heltec V4/V3, XIAO S3) ── GFSK 869,525 MHz ── repeater (LDFU bootloader)
 ```
 
-Stav: stabilní verze **1.1.0** (protokol v2 s bootloaderem LDFU 1.1.0, v1 s 1.0.x; USB serial,
+Stav: stabilní verze **1.2.0** (protokol v2 s bootloaderem LDFU 1.1.0, v1 s 1.0.x; USB serial,
 Bluetooth LE s PINem, vlastní Wi-Fi stránka, připojení k hotspotu nebo domácí Wi-Fi, aktualizace
-updateru bez USB, historie aktualizací, grafický displej s menu).
+updateru bez USB, historie aktualizací, grafický displej s menu; od 1.2.0 displej i stránka
+anglicky, česky, slovensky, německy a polsky, zdroj firmwaru ldfu.eu nebo tools.meshcore.cz,
+tokeny repeaterů uložené v updateru, nahrazení uložených souborů novějšími a odhad doby aktualizace).
 
 **Bootloader LDFU 1.1.0 vyžaduje updater 1.1.0:** nejdřív aktualizujte updater, pak bootloadery
 repeaterů. Updater 1.0.0 repeatery s bootloaderem 1.1.0 v seznamu vůbec neuvidí.
@@ -46,6 +50,11 @@ Vydání `updater-v<verze>` (Releases), viz [updater/README.md](updater/README.m
 | Modulace | GFSK 50 kbps, deviace 12,5 kHz, BT 0,5, RX šířka 117,3 kHz |
 | Výkon updateru | SX1262 22 dBm (Heltec V4 přes zesilovač ~28–30 dBm), krátké LBT před každým oknem paketů |
 
+## Podpořte vývoj
+
+Pokud vám LDFU ušetřilo cestu k repeateru a chcete podpořit další vývoj, můžete
+přispět na [Ko-fi](https://ko-fi.com/wamidev). Děkujeme!
+
 ## Licence
 
 MIT, viz [LICENSE](LICENSE). Inspirováno projekty
@@ -66,17 +75,20 @@ over Wi-Fi.
 
 **What LDFU is, how it works, the protocol specification, moving from OTAFIX and
 compatible versions:** repository **LDFU**. Repeater bootloader: repository
-`ldfu-bootloader`. Web page that controls the updater: <https://tools.meshcore.cz/ldfu> (USB, Bluetooth)
+`ldfu-bootloader`. Web page that controls the updater: <https://ldfu.eu/tool/> or <https://tools.meshcore.cz/ldfu> (USB, Bluetooth)
 or the page in the updater over its Wi-Fi `LDFU-XXXX` (<http://192.168.111.1>).
 
 The repeater needs the **LDFU bootloader** and firmware with the
 `start ldfu ota [freq]` command (from firmware v1.19.0.04 also with an own token:
 `start ldfu ota [freq] [token]`).
 
-Status: stable version **1.1.0** (protocol v2 with LDFU bootloader 1.1.0, v1 with 1.0.x;
+Status: stable version **1.2.0** (protocol v2 with LDFU bootloader 1.1.0, v1 with 1.0.x;
 USB serial, Bluetooth LE with passkey pairing, its own Wi-Fi page, phone hotspot or home
-Wi-Fi, updater update without USB, update history, graphic display with a menu) for the
-Heltec V4, Heltec V3 and XIAO ESP32-S3 + Wio-SX1262.
+Wi-Fi, updater update without USB, update history, graphic display with a menu; since 1.2.0
+the display and the page in English, Czech, Slovak, German and Polish, firmware source
+ldfu.eu or tools.meshcore.cz, repeater tokens kept in the updater, replacing stored files
+with newer versions and an estimate of the update duration) for the Heltec V4, Heltec V3
+and XIAO ESP32-S3 + Wio-SX1262.
 
 **LDFU bootloader 1.1.0 needs updater 1.1.0:** update the updater first, then the
 repeaters' bootloaders. Updater 1.0.0 does not list repeaters with bootloader 1.1.0 at all.
@@ -87,6 +99,9 @@ repeaters' bootloaders. Updater 1.0.0 does not list repeaters with bootloader 1.
 
 More screens (menu, connecting a phone, Bluetooth):
 [updater/README.md](updater/README.md#display-screens-heltec-v4).
+
+If LDFU saved you a trip to a repeater and you want to support further development,
+you can chip in on [Ko-fi](https://ko-fi.com/wamidev). Thank you!
 
 License: MIT. Inspired by GDFU (MeshCore Portugal) and drone_meshcore_updater
 (recrof); no code from either is included.

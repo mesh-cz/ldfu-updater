@@ -35,6 +35,11 @@
 //   off                           power off (deep sleep); the RST button starts it again
 //   time <unix seconds>           the current time (the pages send it), for the history
 //   history [clear]               the last updates ("hist" events, newest first, then "hist_end")
+//   lang [en|cs|sk|de|pl]         language of the display and of the page (lang.h); kept
+//   token                         repeater tokens kept in the updater: ids only ("token", "token_end")
+//   token set <id|any> <16 hex>   keep a token for a repeater, or for any repeater (24 h; tokens.h)
+//   token rm <id|any> | clear     forget one, or all
+//   site [ldfu|cz]                where the page gets firmware: ldfu.eu or tools.meshcore.cz (lang.h); kept
 // Button: with a display it runs the menu (display.h: short = next, held 1 s =
 // choose); without one, held 2 s it turns Wi-Fi on or off.
 #include <Arduino.h>
@@ -46,11 +51,13 @@
 #include "ble.h"
 #include "config.h"
 #include "display.h"
+#include "lang.h"
 #include "power.h"
 #include "radio.h"
 #include "scan.h"
 #include "session.h"
 #include "store.h"
+#include "tokens.h"
 #include "util.h"
 #include "wifi_ap.h"
 
@@ -169,6 +176,13 @@ int8_t app_power()
   return s_power;
 }
 
+void app_set_lang(lang::Id id)
+{
+  lang::set(id);
+  display::lang_changed();
+  cmd_info();
+}
+
 void app_set_power(int8_t dbm)
 {
   s_power = dbm;
@@ -263,12 +277,14 @@ static void cmd_info()
   emit("{\"ev\":\"info\",\"ver\":\"%s\",\"board\":\"%s\",\"radio\":%s,\"fem\":\"%s\",\"freq\":%lu,\"extra\":\"%s\","
        "\"power\":%d,\"lna\":%s,\"ble\":\"%s\",\"bonds\":%d,\"pin\":\"%s\","
        "\"wifi\":{\"on\":%s,\"mode\":\"%s\"},\"battery\":{\"mv\":%u,\"pct\":%d},"
-       "\"fw\":{\"count\":%d,\"slots\":%d,\"free\":%lu},\"ota\":true,\"hist\":true,\"time\":%lu}",
+       "\"fw\":{\"count\":%d,\"slots\":%d,\"free\":%lu},\"ota\":true,\"hist\":true,\"time\":%lu,"
+       "\"lang\":\"%s\",\"lang_set\":%s,\"langs\":\"%s\",\"site\":\"%s\",\"tokens\":true}",
        LDFU_UPDATER_VERSION, LDFU_BOARD_ID, s_radio_ok ? "true" : "false", radio::fem_name(), (unsigned long) s_freq,
        extra, s_power, s_lna ? "true" : "false", ble::name(), ble::bonds(), pin_text(pin, sizeof(pin)),
        wifi::active() ? "true" : "false", wifi::mode_name(wifi::mode()),
        (unsigned) power::battery_mv(), power::battery_pct(),
-       store::count(), STORE_SLOTS, (unsigned long) store::free_bytes(), (unsigned long) history::now());
+       store::count(), STORE_SLOTS, (unsigned long) store::free_bytes(), (unsigned long) history::now(),
+       lang::code(lang::get()), lang::chosen() ? "true" : "false", lang::codes(), site::code(site::get()));
 }
 
 static uint8_t parse_slot(const char *text)
@@ -317,6 +333,8 @@ static void cmd_flash(const char *id_hex, const char *slot_text, const char *tok
   p.slot = slot;
   if (!parse_token(token_hex, p.token)) { emit_error("flash: token is 16 hex digits"); return; }
   static const uint8_t zero[LDFU_TOKEN_LEN] = {};
+  // no token given: the one kept in the updater, only for a repeater that asks for one
+  if ((r->flags & 0x01) && memcmp(p.token, zero, LDFU_TOKEN_LEN) == 0) tokens::get(r->id, p.token);
   if ((r->flags & 0x01) && memcmp(p.token, zero, LDFU_TOKEN_LEN) == 0) { emit_error("flash: the repeater requires a token"); return; }
   if (fw.bootloader && !(r->flags & 0x08))
   {
@@ -328,6 +346,39 @@ static void cmd_flash(const char *id_hex, const char *slot_text, const char *tok
 
   session::run(p, session_cancelled);
   scan::resume();
+}
+
+// "any" or a repeater id (8 hex digits) -> id, 0 for any; false: neither
+static bool parse_rep(const char *text, uint32_t *id)
+{
+  if (!text) return false;
+  if (!strcmp(text, "any")) { *id = 0; return true; }
+  char *end;
+  unsigned long const v = strtoul(text, &end, 16);
+  if (*end || !v || strlen(text) > 8) return false;
+  *id = (uint32_t) v;
+  return true;
+}
+
+static void cmd_token(const char *what, const char *a, const char *b)
+{
+  uint32_t id;
+  uint8_t tok[LDFU_TOKEN_LEN];
+  static const uint8_t zero[LDFU_TOKEN_LEN] = {};
+  if (!what) {}
+  else if (!strcmp(what, "set"))
+  {
+    if (!parse_rep(a, &id)) { emit_error("token set: repeater id (8 hex digits) or any"); return; }
+    if (!b || !parse_token(b, tok) || !memcmp(tok, zero, LDFU_TOKEN_LEN)) { emit_error("token set: token is 16 hex digits"); return; }
+    if (!tokens::set(id, tok)) { emit_error("token set: 16 tokens kept, remove one first"); return; }
+  }
+  else if (!strcmp(what, "rm"))
+  {
+    if (!parse_rep(a, &id) || !tokens::remove(id)) { emit_error("token rm: no token kept for it"); return; }
+  }
+  else if (!strcmp(what, "clear")) tokens::clear();
+  else { emit_error("token: use token, token set <id|any> <token>, token rm <id|any> or token clear"); return; }
+  tokens::list();
 }
 
 static void handle(char *line)
@@ -414,6 +465,21 @@ static void handle(char *line)
     if (!s_radio_ok) { emit_error("flash: radio not initialised"); return; }
     cmd_flash(a1, a2, strtok_r(nullptr, " ", &save));
   }
+  else if (!strcmp(cmd, "lang"))
+  {
+    lang::Id id;
+    if (!a1) cmd_info();
+    else if (!lang::parse(a1, &id)) emit_error("lang: use lang en|cs|sk|de|pl");
+    else app_set_lang(id);
+  }
+  else if (!strcmp(cmd, "token")) cmd_token(a1, a2, strtok_r(nullptr, " ", &save));
+  else if (!strcmp(cmd, "site"))
+  {
+    site::Id id;
+    if (!a1) cmd_info();
+    else if (!site::parse(a1, &id)) emit_error("site: use site ldfu|cz");
+    else { site::set(id); cmd_info(); }
+  }
   else if (!strcmp(cmd, "abort")) emit_error("abort: no update running");
   else emit_error("unknown command");
 }
@@ -485,6 +551,8 @@ void setup()
   power::begin();   // releases the pins held through a power off, battery
   load_settings();
   if (!store::begin()) emit_error("LittleFS mount failed");
+  lang::begin();    // after the store: an updater in use keeps Czech
+  tokens::begin();
   bool const oled = display::begin();
   display::set_config(s_freq, s_power);
   ble::begin(LDFU_HAS_DISPLAY ? 0 : s_ble_pin);

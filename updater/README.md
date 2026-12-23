@@ -2,8 +2,8 @@
 
 Firmware LDFU updater pro desky ESP32-S3 + SX1262. Celý protokol LDFU
 (`docs/PROTOCOL.md` v repozitáři LDFU) běží v updateru. Webová stránka
-<https://tools.meshcore.cz/ldfu> nebo jiný program jen nahraje firmware a dá
-povel k aktualizaci.
+<https://ldfu.eu/tool/>, <https://tools.meshcore.cz/ldfu> nebo jiný program
+jen nahraje firmware a dá povel k aktualizaci.
 
 | Deska (`<deska>` v názvu souboru) | Rádio | Displej | Flash, místo na firmwary |
 |---|---|---|---|
@@ -64,7 +64,18 @@ Updater si pamatuje posledních 30 aktualizací repeaterů (LittleFS
 `/hist.txt`): čas, repeater (ID, deska), firmware, výsledek, dobu a signál
 oběma směry. Ukáže ji stránka updateru (Info) i tools. Čas posílají stránky
 při připojení (`time`), přes domácí Wi-Fi ho updater vezme i z NTP; bez
-času je u záznamu „čas neznámý“.
+času je u záznamu „čas neznámý“. Od 1.2.0 jde historii ze stránky
+updateru stáhnout jako **CSV** (Info → Stáhnout CSV; oddělovač `;`, UTF-8).
+
+## Tokeny uložené v updateru (od 1.2.0)
+
+U repeateru, který chce token, zaškrtněte **Zapamatovat token v updateru pro
+tento repeater** a updater si token uloží (NVS, max. 16). Pak ho použije
+pokaždé, když repeater token chce a žádný nedostal: ze stránky updateru, z
+tools / ldfu.eu i z jiného telefonu nebo počítače. Token z **Příkazu pro
+repeater** si updater uloží jako token „pro všechny repeatery“ na 24 hodin
+(když zná čas). Tokeny z updateru nikdy neodcházejí: stránka vidí jen, pro
+který repeater jsou (Nastavení → Tokeny v updateru, smazat jeden nebo všechny).
 
 ## Build a nahrání
 
@@ -112,7 +123,7 @@ pio device monitor               # konzole (115200)
   - při aktualizaci deska a ID, firmware, procenta velkým písmem, rychlost
     a zbývající čas, fáze 1/3 Mazání – 2/3 Přenos – 3/3 Kontrola, signál oběma
     směry (↓ updater slyší repeater, ↑ repeater slyší updater);
-  - výsledek: ✓ HOTOVO / ✗ CHYBA, doba a průměrná rychlost, důvod česky. Po 2 minutách bez aktivity zhasne, rozsvítí ho tlačítko
+  - výsledek: ✓ HOTOVO / ✗ CHYBA, doba a průměrná rychlost, důvod v nastaveném jazyce. Po 2 minutách bez aktivity zhasne, rozsvítí ho tlačítko
   PRG (nebo nový repeater, párování, aktualizace). Stiskem PRG zmizí výsledek
   aktualizace. Neúspěšné párování ukáže na 8 s „SELHALO“.
 
@@ -156,12 +167,18 @@ Safari, Firefox).
   - **Aktualizace:** repeatery v dosahu, aktualizace firmwaru nebo bootloaderu
     ze slotu s tokenem (stejné kontroly a upozornění jako
     tools.meshcore.cz/ldfu), průběh a přerušení. Když v updateru chybí firmware
-    pro desku repeateru, karta odkáže do záložky Firmwary. Pod repeatery
+    pro desku repeateru, karta odkáže do záložky Firmwary. Od 1.2.0 karta
+    pod výběrem firmwaru ukáže **odhad doby aktualizace** (i v potvrzení):
+    podle posledních úspěšných aktualizací v historii (medián rychlosti),
+    jinak podle protokolu (asi 45 kbps a mazání); při slabém signálu je
+    delší a karta to řekne. Pod repeatery
     **Příkaz pro repeater** (od 1.1.0): stránka vytvoří náhodný token
     a příkaz `start ldfu ota <MHz> <token>` (frekvence podle updateru)
     s tlačítkem Kopírovat. Když se odpověď repeateru ztratí, token už správce
-    má; po zkopírování se 30 minut sám vyplňuje u repeaterů, které token
-    vyžadují. Vyžaduje firmware repeateru v1.19.0.04 a novější (starší
+    má; po zkopírování zůstane uložený v tomto prohlížeči (i po obnovení
+    stránky) a sám se vyplňuje u repeaterů, které token vyžadují, dokud
+    aktualizace s ním neproběhne úspěšně, nejdéle 24 hodin (od 1.2.0, dřív
+    30 minut). Vyžaduje firmware repeateru v1.19.0.04 a novější (starší
     odpoví `ERR: bad frequency`).
   - **Firmwary:** uložené firmwary (smazání, volné místo) a návod, jak firmware
     do updateru dostat: odpojit se od Wi-Fi updateru, otevřít
@@ -244,6 +261,16 @@ Bluetooth.
   rozbalí a uloží do updateru. Karta repeateru bez
   firmwaru nabídne „Stáhnout z tools“. Přes vlastní síť updateru zůstává
   návod (tools.meshcore.cz/ldfu přes Bluetooth nebo USB) a nahrání .zip.
+- **Novější verze uložených souborů** (od 1.2.0): přes jinou síť stránka
+  porovná uložené soubory s nabídkou webu (verze z názvu souboru). Firmware
+  repeateru se počítá jen ze stejné řady (MeshCore Czech `-meshcz-` pro `cz`,
+  MeshCore + LDFU `-ldfu.N` pro `ldfu`) a pro stejnou desku, bootloader pro
+  stejnou desku; jen novější verze (ručně uložený test build zůstane). U
+  souboru je „novější na …: verze“ a pod seznamem tlačítko **Nahradit
+  novějšími**: každý soubor stáhne a zkontroluje (velikost, SHA-256), uloží
+  a starý smaže; když se oba nevejdou, smaže starý až po úspěšném stažení,
+  těsně před uložením nového. Hodí se před výjezdem: updater na domácí Wi-Fi,
+  jedno tlačítko.
 - Vlastní síť updateru zůstává zapnutá, ale přesune se na kanál připojené sítě
   (ESP32 má jedno rádio); zařízení na ní se při připojení na chvíli odpojí.
 - Aby updater zůstal v síti trvale, nastavte **Wi-Fi po startu na „vždy
@@ -252,12 +279,60 @@ Bluetooth.
 - Hesla uložených sítí zůstávají v updateru (NVS), nikam se neposílají
   (`wifi_sta` ukazuje jen názvy).
 
+## Jazyk (od 1.2.0)
+
+Displej i stránka v updateru mluví **anglicky, česky, slovensky, německy nebo
+polsky**, jedním společným
+nastavením (uložené v updateru, změna na displeji se hned projeví na stránce
+a naopak).
+
+- **Nový updater** začne anglicky a při prvním startu se zeptá: na displeji
+  výběr jazyka (krátký stisk = další, podržet 1 s = vybrat), na stránce karta
+  **Language · Jazyk**. Kdo nevybere, zůstane angličtina a otázka přijde při
+  dalším startu znovu.
+- **Updater aktualizovaný z 1.1.x** zůstane česky a na nic se neptá.
+- **Změna jazyka:** menu → **Jazyk / Language** (krátký stisk = další jazyk,
+  podržet = OK), na stránce výběr jazyka vpravo nahoře (EN, CZ, SK, DE, PL),
+  nebo příkaz `lang en|cs|sk|de|pl`.
+- Na displeji je text bez diakritiky (vestavěné písmo), stránka ji má.
+  Zprávy protokolu (příkazy, JSON události) zůstávají anglicky.
+- Se starším updaterem (1.1.x) přepíná výběr jazyka jen stránku v tomto
+  prohlížeči.
+
+Texty displeje jsou v `src/texts.h` (řádek na text, sloupec na jazyk). Build
+hlídá, že se každý text vejde na své místo na displeji, nemá diakritiku a že
+mají všechny jazyky stejné `%` formáty.
+
+## Zdroj firmwaru: ldfu.eu nebo tools.meshcore.cz (od 1.2.0)
+
+Nastavení `site` určuje, odkud stránka v updateru stahuje firmware repeaterů,
+bootloader LDFU a novou verzi updateru a na který web odkazuje (návody,
+nápověda):
+
+| `site` | Web | Firmware repeaterů |
+| --- | --- | --- |
+| `ldfu` | ldfu.eu (webový nástroj ldfu.eu/tool) | MeshCore + LDFU |
+| `cz` | tools.meshcore.cz (tools.meshcore.cz/ldfu) | MeshCore Czech |
+
+- **Nový updater** (nahraný načisto) začne s `ldfu`.
+- **Updater aktualizovaný ze starší verze** (1.1.x) zůstane na
+  `cz`: přišel z tools.meshcore.cz.
+- Web, který updater nahraje, nastaví svůj zdroj sám (ldfu.eu `site ldfu`,
+  tools.meshcore.cz `site cz`).
+- Změna: stránka v updateru → **Nastavení → Zdroj firmwaru**, nebo příkaz
+  `site ldfu|cz`. Uloží se v updateru; displej se nemění.
+- Kde tento návod píše tools.meshcore.cz, platí to pro `cz`; s `ldfu` je to
+  ldfu.eu. Seznamy a soubory ldfu.eu jsou v `/files/<část>/` (firmware,
+  bootloader, updater); když ldfu.eu nejde, stránka zkusí i
+  ldfu-eu.pages.dev (stejný web na Cloudflare Pages).
+
 ## Obrazovky displeje (Heltec V4)
 
-Snímky vykreslil přímo kód displeje updateru 1.1.0 (`src/display.cpp`), pixel po
+Snímky vykreslil přímo kód displeje updateru 1.2.0 (`src/display.cpp`), pixel po
 pixelu jako na OLED 128×64; repeatery, heslo a adresy jsou ukázkové. Text na
-displeji je česky bez diakritiky (vestavěné písmo). Heltec V3 ukazuje totéž,
-XIAO displej nemá (volitelný OLED na D4/D5 ano).
+displeji je česky nebo anglicky podle nastavení jazyka, bez diakritiky
+(vestavěné písmo); anglické snímky jsou v anglické části. Heltec V3 ukazuje
+totéž, XIAO displej nemá (volitelný OLED na D4/D5 ano).
 
 - **Stavový řádek:** Bluetooth (inverzně = spojeno), USB (minutu po příkazu),
   frekvence, výkon, Wi-Fi (inverzně = připojené zařízení), počet uložených
@@ -299,6 +374,10 @@ XIAO displej nemá (volitelný OLED na D4/D5 ano).
 |---|---|
 | ![Párování Bluetooth](docs/display/13-bluetooth-pin.png) | ![Aktualizace updateru bez USB](docs/display/14-updater-update.png) |
 
+| Jazyk / Language (menu; nový updater i při prvním startu) | |
+|---|---|
+| ![Jazyk / Language](docs/display/15-language.png) | |
+
 ## Menu na displeji, baterie a vypnutí (od 1.1.0)
 
 Ovládá se jedním tlačítkem (PRG; XIAO s připojeným OLED tlačítkem sady Wio):
@@ -309,6 +388,7 @@ Ovládá se jedním tlačítkem (PRG; XIAO s připojeným OLED tlačítkem sady 
 | klidová obrazovka | otevře menu | otevře menu |
 | menu | další položka (dokola) | vybrat |
 | otázka (vypnout, zapomenout) | zpět do menu | potvrdit |
+| výběr jazyka | další jazyk | vybrat |
 | QR kódy | druhý / první QR kód | zavřít |
 
 Menu se zavře po 20 s bez stisku (QR kódy po 2 minutách), během aktualizace
@@ -323,11 +403,12 @@ repeateru se neotevře. V záhlaví napětí baterie. Položky:
    v té síti; bez připojení stav a jméno `ldfu-xxxx.local`.
 4. **Po startu: auto / vzdy / vyp** – režim Wi-Fi (`wifi mode`).
 5. **Výkon: 22 / 14 / 5 dBm** – výkon SX1262 dokola (`power`).
-6. **Baterie a info** – napětí a procenta, verze, deska, Bluetooth, Wi-Fi,
-   firmwary a volné místo.
-7. **BT: zapomenout** – po potvrzení smaže spárovaná zařízení (`ble forget`).
-8. **Vypnout (uspat)** – po potvrzení vypnutí.
-9. **Zpět**.
+6. **Jazyk / Language** – jazyk displeje i stránky (`lang`, od 1.2.0).
+7. **Baterie a info** – napětí a procenta, verze a deska, odkaz na projekt
+   (github.com/mesh-cz), Bluetooth, Wi-Fi, firmwary a volné místo.
+8. **BT: zapomenout** – po potvrzení smaže spárovaná zařízení (`ble forget`).
+9. **Vypnout (uspat)** – po potvrzení vypnutí.
+10. **Zpět**.
 
 Bez displeje (XIAO) menu není: podržení tlačítka 2 s zapne nebo vypne Wi-Fi.
 
@@ -375,6 +456,11 @@ Odpovědi a události jsou JSON, jeden objekt na řádek, typ v poli `ev`.
 | `put ota <size> [název]` | aktualizace updateru: jeho `…-app.bin`, pak `w` a `end`; po kontrole restart do nové verze | `put`, `w`…, `end` (`kind` `ota`), `ota` |
 | `time <unix>` | aktuální čas (pro historii) | `time` |
 | `history` / `history clear` | historie aktualizací (nejnovější první) / smazat | `hist`…, `hist_end` |
+| `lang` / `lang en\|cs\|sk\|de\|pl` | jazyk displeje a stránky (od 1.2.0), uloží se | `info` |
+| `site` / `site ldfu\|cz` | zdroj firmwaru stránky: ldfu.eu nebo tools.meshcore.cz (od 1.2.0), uloží se | `info` |
+| `token` | tokeny uložené v updateru, jen pro koho jsou (od 1.2.0) | `token`…, `token_end` |
+| `token set <id\|any> <token hex>` | uložit token pro repeater, nebo pro všechny (`any`, platí 24 h); stejné ID = nový token | `token`…, `token_end` |
+| `token rm <id\|any>` / `token clear` | smazat jeden / všechny | `token`…, `token_end` |
 
 Událost `info`: mj. `ver`, `board` (`heltec_v4`, `heltec_v3`, `xiao_s3_wio`),
 `fem` (`GC1109`, `KCT8103L`, `none`), `pin` (pevný PIN, nebo `display`).
@@ -398,6 +484,12 @@ a historii) a `time` (Unix čas, 0 = neznámý). Událost `ota`: `state`
 `restart`. Událost `hist` (a `hist_add` po každé aktualizaci): `t` (Unix,
 0 = neznámý), `id`, `board`, `name`, `type` (`app`, `bl`), `size`, `ok`,
 `msg`, `secs`, `rssi`, `rrssi`; `hist_end`: `count`, `time`.
+`info` má od 1.2.0 i `lang` (`en`, `cs`, `sk`, `de`, `pl`), `lang_set`
+(`false`: jazyk ještě nikdo nevybral, displej i stránka se ptají) a `langs`
+(`en,cs,sk,de,pl`); od 1.2.0 i `site` (`ldfu`, `cz`) a
+`tokens` (`true`: updater ukládá tokeny; `flash` bez tokenu pak použije uložený).
+Událost `token`: `id` (8 hex číslic nebo `any`), `at` (Unix čas uložení, 0 =
+neznámý); `token_end`: `count`, `max`.
 
 Událost `fw`: `slot`, `size`, `crc`, `dat` (délka init paketu), `name`,
 `type` (`app` aplikace, `bl` bootloader).
@@ -453,7 +545,9 @@ updates from a slot with a token, progress; a repeater with no firmware for
 its board in the updater points to the Firmware tab; since 1.1.0 a
 "Command for the repeater" card makes a random token and the command
 `start ldfu ota <MHz> <token>` to copy, so a lost answer from the repeater
-does not matter: repeater firmware v1.19.0.04 and newer), Firmware (stored
+does not matter: repeater firmware v1.19.0.04 and newer; once copied, the
+token is kept in that browser and fills in until an update with it succeeds,
+at most 24 hours, since 1.2.0), Firmware (stored
 firmwares and how to store more: leave the updater's Wi-Fi, open
 tools.meshcore.cz/ldfu, connect the updater over Bluetooth or USB and store the
 firmware there; over its own network `LDFU-XXXX` the page downloads nothing, over a
@@ -503,23 +597,71 @@ broken upload leaves the old version running. Writing the `-app.bin` with
 esptool at 0x10000 afterwards also needs 8 KiB of `0xFF` at 0xE000 (otadata).
 Update history (1.1.0+): the last 30 repeater updates (`history`, `hist`
 events: time, repeater, firmware, result, duration, signal); the pages send
-the time (`time <unix>`), on a joined network NTP sets it too.
+the time (`time <unix>`), on a joined network NTP sets it too. Since
+1.2.0 the page downloads it as CSV (Info > Download CSV; `;` separated,
+UTF-8).
+
+The page also (1.2.0+): shows an estimate of the update duration on the
+repeater card and in the confirmation (the median speed of the last successful
+updates in the history, else about 45 kbps plus the erase; longer with a weak
+signal); and, through another network, compares the stored files with the
+site's offer (version from the file name; repeater firmware only of the same
+series, `-meshcz-` for `cz`, `-ldfu.N` for `ldfu`, and board; the bootloader
+by board; newer only). Stored files with a newer version are marked and
+**Replace with newer** downloads and checks each one (size, SHA-256), stores
+it and deletes the old one; without room for both the old one is deleted only
+after a successful download, just before the new one is stored.
+
+Tokens kept in the updater (1.2.0+, `token`, NVS, 16): tick **Keep the
+token in the updater for this repeater** on its card, and the updater uses the
+token whenever that repeater asks for one and none came (the updater's page,
+tools / ldfu.eu, another phone or computer). The token of **Command for the
+repeater** is kept for any repeater for 24 h. Tokens never leave the updater:
+the page sees only whom they are for (Settings > Tokens in the updater).
 
 Display menu (one button: short press = next item, held 1 s = choose): Wi-Fi
 on/off, connect a phone (QR to join the network, then QR to open the page),
 another network (hotspot, home Wi-Fi: name, address, QR of the page there),
-Wi-Fi after the start, power 22/14/5 dBm, battery and info, forget Bluetooth
-devices, power off. Battery voltage on the Heltec V4 and V3 (GPIO1, GPIO37
+Wi-Fi after the start, power 22/14/5 dBm, language, battery and info, forget
+Bluetooth devices, power off. Battery voltage on the Heltec V4 and V3 (GPIO1, GPIO37
 switches the divider, x5.42). Power off (menu, `off`, the page): deep sleep
 with Wi-Fi, radio, front end and display off; the RST button starts it again.
 Below 3.30 V for 30 s it powers off by itself.
 
+Language (1.2.0+): the display and the updater's page speak **English,
+Czech, Slovak, German or Polish**, one setting for both (kept in the updater; a change on the display
+shows on the page at once and the other way round). A new updater starts in
+English and asks at its first start: on the display (short press = next,
+held 1 s = choose) and on the page (card **Language · Jazyk**). An updater
+updated from 1.1.x keeps Czech and does not ask. Change it in the menu
+(**Language**: short press = next, held = OK), with the language picker at
+the top of the page (EN, CZ, SK, DE, PL), or with `lang en|cs|sk|de|pl` (answer `info`, which has `lang`, `lang_set` = false
+until someone chooses, and `langs`). The display text has no diacritics (the
+built-in font); the protocol (commands, JSON events) stays English. With an
+older updater (1.1.x) the picker switches only the page in that browser. The
+display texts are in `src/texts.h` (a line a text, a column a language); the
+build checks that each fits its place on the display, is plain ASCII and has
+the same `%` formats in every language.
+
+Firmware source (1.2.0+): the setting `site` says where the updater's page
+downloads repeater firmware, the LDFU bootloader and a new updater version
+from, and which web it links to: `ldfu` = ldfu.eu (web tool ldfu.eu/tool,
+MeshCore + LDFU), `cz` = tools.meshcore.cz (tools.meshcore.cz/ldfu, MeshCore
+Czech). A new (fully flashed) updater starts with `ldfu`; one updated from an
+older version (1.1.x) keeps `cz`. The web that flashes the
+updater sets its own source; change it on the page (**Settings → Firmware
+source**) or with `site ldfu|cz` (answer `info`, which has `site`). Where this
+text says tools.meshcore.cz, that is `cz`; with `ldfu` it is ldfu.eu (lists and
+files under `/files/<part>/`; when ldfu.eu cannot be reached the page tries
+ldfu-eu.pages.dev, the same site on Cloudflare Pages).
+
 ## Display screens (Heltec V4)
 
-Drawn by the updater's own display code of 1.1.0 (`src/display.cpp`), pixel by
+Drawn by the updater's own display code of 1.2.0 (`src/display.cpp`), pixel by
 pixel as on the 128×64 OLED; the repeaters, password and addresses are examples.
-The display text is Czech without diacritics (the built-in font). The Heltec V3
-shows the same; the XIAO has no display (an optional OLED on D4/D5 works).
+Shown in English here (the Czech section shows them in Czech), without
+diacritics (the built-in font). The Heltec V3 shows the same; the XIAO has no
+display (an optional OLED on D4/D5 works).
 
 - **Status line:** Bluetooth (inverted = connected), USB (a minute after a
   command), frequency, power, Wi-Fi (inverted = a device is connected), stored
@@ -528,37 +670,39 @@ shows the same; the XIAO has no display (an optional OLED on D4/D5 works).
   token required, round arrow = an interrupted transfer can be resumed, crossed
   circle = no valid firmware on the repeater, triangle = YomaMesh (Cold Boot
   warning).
-- **Update** (*Mazani* = erasing, *Prenos dat* = data transfer, *Kontrola
-  obrazu* = image check, *zbyva* = time left, *HOTOVO* = done): board and ID of
-  the repeater, firmware (first 21 characters of its name), percent, rate and
+- **Update:** board and ID of the repeater, firmware (first 21 characters of its name), percent, rate and
   time left, phase, signal both ways (↓ the repeater as the updater hears it,
   ↑ the updater as the repeater hears it). The result stays for a minute or
   until a press.
 
 | After the start (2 s, PRG skips it) | Repeaters in range |
 |---|---|
-| ![After the start (2 s, PRG skips it)](docs/display/01-start.png) | ![Repeaters in range](docs/display/02-repeaters.png) |
+| ![After the start (2 s, PRG skips it)](docs/display/en/01-start.png) | ![Repeaters in range](docs/display/en/02-repeaters.png) |
 
 | 1/3 Repeater erasing its memory | 2/3 Data transfer |
 |---|---|
-| ![1/3 Repeater erasing its memory](docs/display/03-erase.png) | ![2/3 Data transfer](docs/display/04-transfer.png) |
+| ![1/3 Repeater erasing its memory](docs/display/en/03-erase.png) | ![2/3 Data transfer](docs/display/en/04-transfer.png) |
 
 | 3/3 Image check | Done |
 |---|---|
-| ![3/3 Image check](docs/display/05-check.png) | ![Done](docs/display/06-done.png) |
+| ![3/3 Image check](docs/display/en/05-check.png) | ![Done](docs/display/en/06-done.png) |
 
 | Menu | Menu scrolled down |
 |---|---|
-| ![Menu](docs/display/07-menu.png) | ![Menu scrolled down](docs/display/08-menu-scrolled.png) |
+| ![Menu](docs/display/en/07-menu.png) | ![Menu scrolled down](docs/display/en/08-menu-scrolled.png) |
 
 | Battery and info | Connect a phone 1/2: the updater's Wi-Fi |
 |---|---|
-| ![Battery and info](docs/display/09-info.png) | ![Connect a phone 1/2: the updater's Wi-Fi](docs/display/10-phone-wifi.png) |
+| ![Battery and info](docs/display/en/09-info.png) | ![Connect a phone 1/2: the updater's Wi-Fi](docs/display/en/10-phone-wifi.png) |
 
 | Connect a phone 2/2: the page | Wi-Fi network (hotspot, home Wi-Fi) |
 |---|---|
-| ![Connect a phone 2/2: the page](docs/display/11-phone-page.png) | ![Wi-Fi network (hotspot, home Wi-Fi)](docs/display/12-network.png) |
+| ![Connect a phone 2/2: the page](docs/display/en/11-phone-page.png) | ![Wi-Fi network (hotspot, home Wi-Fi)](docs/display/en/12-network.png) |
 
 | Bluetooth pairing | Updater update without USB |
 |---|---|
-| ![Bluetooth pairing](docs/display/13-bluetooth-pin.png) | ![Updater update without USB](docs/display/14-updater-update.png) |
+| ![Bluetooth pairing](docs/display/en/13-bluetooth-pin.png) | ![Updater update without USB](docs/display/en/14-updater-update.png) |
+
+| Language (menu; a new updater also at its first start) | |
+|---|---|
+| ![Language](docs/display/en/15-language.png) | |

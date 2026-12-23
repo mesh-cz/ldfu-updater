@@ -3,6 +3,47 @@
 Versions of the LDFU updater (`LDFU_UPDATER_VERSION` in `updater/platformio.ini`,
 tags `updater-v<version>`).
 
+## 1.2.0 (2026-12-23)
+
+The radio protocol stays: updater 1.2.0 works with LDFU bootloader 1.1.0
+(protocol version 2) and 1.0.x (version 1).
+
+- Languages: the display and the updater's web page in English, Czech,
+  Slovak, German or Polish, one setting kept in the updater (display menu
+  **Language**, the language list at the top of the page, command `lang`). A
+  new updater starts in English and asks for the language at its first
+  start; an updater updated from 1.1.x keeps Czech.
+- Firmware source `site ldfu|cz`, kept in the updater: where the updater's
+  page downloads repeater firmware, the LDFU bootloader and a new updater
+  version from, and which web it links to. `ldfu` = ldfu.eu (MeshCore + LDFU;
+  ldfu-eu.pages.dev when ldfu.eu cannot be reached), `cz` = tools.meshcore.cz
+  (MeshCore Czech). A new updater starts with `ldfu`, one updated from 1.1.x
+  keeps `cz`, the web that flashes the updater sets its own. **Settings →
+  Firmware source** on the page.
+- Tokens kept in the updater: **Keep the token in the updater for this
+  repeater** on the repeater card; the updater uses it whenever the repeater
+  asks for a token and none was given, from any page or device. The token of
+  **Command for the repeater** is kept for any repeater for 24 hours. Tokens
+  never leave the updater; the page lists only whom they are for
+  (**Settings → Tokens in the updater**, command `token`).
+- Newer versions of stored files: through another network the page compares
+  the stored repeater firmware and LDFU bootloaders with the chosen web and
+  offers **Replace with newer** (download, size and SHA-256 check, store,
+  then the old file is deleted).
+- Estimate of the update duration on the repeater card and in the
+  confirmation: from the last successful updates in the history, else from
+  the protocol; longer with a weak signal.
+- History as CSV (Info → Download CSV).
+- "Command for the repeater": the copied token stays in the browser until an
+  update with it succeeds, at most 24 hours (was 30 minutes).
+- The logo says "Radio DFU"; the display (Battery and info) and the page's
+  Info tab show the project link github.com/mesh-cz.
+- Fixes: the display did not translate the result "Wrong file: use the
+  -app.bin"; shorter result texts that did not fit the screen.
+- The display texts are in one table (`src/texts.h`); the build checks that
+  every text fits its place on the screen, is plain ASCII and has the same
+  `%` formats in every language.
+
 ## 1.1.0 (2026-12-20)
 
 **LDFU bootloader 1.1.0 needs updater 1.1.0 or newer: update the updater
