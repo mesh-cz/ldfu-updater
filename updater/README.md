@@ -323,12 +323,11 @@ nápověda):
   `site ldfu|cz`. Uloží se v updateru; displej se nemění.
 - Kde tento návod píše tools.meshcore.cz, platí to pro `cz`; s `ldfu` je to
   www.ldfu.eu. Seznamy a soubory www.ldfu.eu jsou v `/files/<část>/`
-  (firmware, bootloader, updater); když www.ldfu.eu nejde, stránka zkusí i
-  ldfu-eu.pages.dev (stejný web na Cloudflare Pages), od 1.2.1 i pro jeden
-  soubor, jehož stahování se přeruší. Updater 1.2.0 stahoval z ldfu.eu (bez
-  www).
-- Odkaz na nápovědu (záložka Info) otevře od 1.2.1 návody v jazyce stránky;
-  než www.ldfu.eu odpoví, vede na ldfu-eu.pages.dev.
+  (firmware, bootloader, updater); když www.ldfu.eu nejde, stránka zkusí
+  záložní adresu téhož webu, od 1.2.1 i pro jeden soubor, jehož stahování se
+  přeruší. Updater 1.2.0 stahoval z ldfu.eu (bez www).
+- Odkaz na nápovědu (záložka Info) otevře od 1.2.1 návody v jazyce stránky
+  a funguje, i když www.ldfu.eu ještě neodpovídá.
 
 ## Obrazovky displeje (Heltec V4)
 
@@ -657,10 +656,10 @@ updater sets its own source; change it on the page (**Settings → Firmware
 source**) or with `site ldfu|cz` (answer `info`, which has `site`). Where this
 text says tools.meshcore.cz, that is `cz`; with `ldfu` it is www.ldfu.eu (lists
 and files under `/files/<part>/`; when www.ldfu.eu cannot be reached the page
-tries ldfu-eu.pages.dev, the same site on Cloudflare Pages, since 1.2.1 also for
-a single file whose download breaks off; updater 1.2.0 used ldfu.eu without
-www). Since 1.2.1 the help link (Info tab) opens the guides in the page's
-language and leads to ldfu-eu.pages.dev until www.ldfu.eu answers.
+tries a backup address of the same website, since 1.2.1 also for a single file
+whose download breaks off; updater 1.2.0 used ldfu.eu without www). Since 1.2.1
+the help link (Info tab) opens the guides in the page's language and works even
+before www.ldfu.eu answers.
 
 ## Display screens (Heltec V4)
 

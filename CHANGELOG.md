@@ -10,12 +10,12 @@ settings stay as in 1.2.0.
 
 - Firmware source `ldfu`: the page downloads from **www.ldfu.eu**, the
   website's main address (1.2.0 used ldfu.eu). When www.ldfu.eu cannot be
-  reached it uses ldfu-eu.pages.dev, also for a single file whose download
-  breaks off; the size and SHA-256 check against the list stays.
+  reached it uses a backup address of the same website, also for a single
+  file whose download breaks off; the size and SHA-256 check against the list
+  stays.
 - Help link (Info tab): opens the guides in the page's language (Czech
-  `/cz/`, Slovak, German, Polish, else English) and works before
-  www.ldfu.eu answers (ldfu-eu.pages.dev until then). In 1.2.0 it pointed to
-  ldfu.eu/docs/.
+  `/cz/`, Slovak, German, Polish, else English) and works even before
+  www.ldfu.eu answers. In 1.2.0 it pointed to ldfu.eu/docs/.
 - Settings → Firmware source names www.ldfu.eu.
 
 ## 1.2.0 (2026-12-23)
@@ -31,7 +31,7 @@ The radio protocol stays: updater 1.2.0 works with LDFU bootloader 1.1.0
 - Firmware source `site ldfu|cz`, kept in the updater: where the updater's
   page downloads repeater firmware, the LDFU bootloader and a new updater
   version from, and which web it links to. `ldfu` = ldfu.eu (MeshCore + LDFU;
-  ldfu-eu.pages.dev when ldfu.eu cannot be reached), `cz` = tools.meshcore.cz
+  a backup address when ldfu.eu cannot be reached), `cz` = tools.meshcore.cz
   (MeshCore Czech). A new updater starts with `ldfu`, one updated from 1.1.x
   keeps `cz`, the web that flashes the updater sets its own. **Settings →
   Firmware source** on the page.
