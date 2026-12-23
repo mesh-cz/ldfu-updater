@@ -39,7 +39,7 @@
 //   token                         repeater tokens kept in the updater: ids only ("token", "token_end")
 //   token set <id|any> <16 hex>   keep a token for a repeater, or for any repeater (24 h; tokens.h)
 //   token rm <id|any> | clear     forget one, or all
-//   site [ldfu|cz]                where the page gets firmware: ldfu.eu or tools.meshcore.cz (lang.h); kept
+//   site [ldfu|cz]                where the page gets firmware: www.ldfu.eu or tools.meshcore.cz (lang.h); kept
 // Button: with a display it runs the menu (display.h: short = next, held 1 s =
 // choose); without one, held 2 s it turns Wi-Fi on or off.
 #include <Arduino.h>

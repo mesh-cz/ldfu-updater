@@ -28,7 +28,7 @@ namespace lang
 }
 
 // The web the updater's own page downloads firmware from and names in its
-// texts: ldfu.eu (MeshCore + LDFU) or tools.meshcore.cz (MeshCore Czech). Kept
+// texts: www.ldfu.eu (MeshCore + LDFU) or tools.meshcore.cz (MeshCore Czech). Kept
 // in NVS ("ldfuui", next to the language). A new updater starts with ldfu; one
 // updated from an older version keeps cz (it came from tools.meshcore.cz). The
 // web that flashes the updater sets it ("site cz|ldfu").

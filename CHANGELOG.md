@@ -3,6 +3,21 @@
 Versions of the LDFU updater (`LDFU_UPDATER_VERSION` in `updater/platformio.ini`,
 tags `updater-v<version>`).
 
+## 1.2.1 (2026-12-23)
+
+Only the updater's web page changes; the radio protocol, the display and the
+settings stay as in 1.2.0.
+
+- Firmware source `ldfu`: the page downloads from **www.ldfu.eu**, the
+  website's main address (1.2.0 used ldfu.eu). When www.ldfu.eu cannot be
+  reached it uses ldfu-eu.pages.dev, also for a single file whose download
+  breaks off; the size and SHA-256 check against the list stays.
+- Help link (Info tab): opens the guides in the page's language (Czech
+  `/cz/`, Slovak, German, Polish, else English) and works before
+  www.ldfu.eu answers (ldfu-eu.pages.dev until then). In 1.2.0 it pointed to
+  ldfu.eu/docs/.
+- Settings → Firmware source names www.ldfu.eu.
+
 ## 1.2.0 (2026-12-23)
 
 The radio protocol stays: updater 1.2.0 works with LDFU bootloader 1.1.0

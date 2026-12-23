@@ -2,7 +2,7 @@
 
 Firmware LDFU updater pro desky ESP32-S3 + SX1262. Celý protokol LDFU
 (`docs/PROTOCOL.md` v repozitáři LDFU) běží v updateru. Webová stránka
-<https://ldfu.eu/tool/>, <https://tools.meshcore.cz/ldfu> nebo jiný program
+<https://www.ldfu.eu/tool/>, <https://tools.meshcore.cz/ldfu> nebo jiný program
 jen nahraje firmware a dá povel k aktualizaci.
 
 | Deska (`<deska>` v názvu souboru) | Rádio | Displej | Flash, místo na firmwary |
@@ -72,7 +72,7 @@ updateru stáhnout jako **CSV** (Info → Stáhnout CSV; oddělovač `;`, UTF-8)
 U repeateru, který chce token, zaškrtněte **Zapamatovat token v updateru pro
 tento repeater** a updater si token uloží (NVS, max. 16). Pak ho použije
 pokaždé, když repeater token chce a žádný nedostal: ze stránky updateru, z
-tools / ldfu.eu i z jiného telefonu nebo počítače. Token z **Příkazu pro
+tools / www.ldfu.eu i z jiného telefonu nebo počítače. Token z **Příkazu pro
 repeater** si updater uloží jako token „pro všechny repeatery“ na 24 hodin
 (když zná čas). Tokeny z updateru nikdy neodcházejí: stránka vidí jen, pro
 který repeater jsou (Nastavení → Tokeny v updateru, smazat jeden nebo všechny).
@@ -303,7 +303,7 @@ Texty displeje jsou v `src/texts.h` (řádek na text, sloupec na jazyk). Build
 hlídá, že se každý text vejde na své místo na displeji, nemá diakritiku a že
 mají všechny jazyky stejné `%` formáty.
 
-## Zdroj firmwaru: ldfu.eu nebo tools.meshcore.cz (od 1.2.0)
+## Zdroj firmwaru: www.ldfu.eu nebo tools.meshcore.cz (od 1.2.0)
 
 Nastavení `site` určuje, odkud stránka v updateru stahuje firmware repeaterů,
 bootloader LDFU a novou verzi updateru a na který web odkazuje (návody,
@@ -311,20 +311,24 @@ nápověda):
 
 | `site` | Web | Firmware repeaterů |
 | --- | --- | --- |
-| `ldfu` | ldfu.eu (webový nástroj ldfu.eu/tool) | MeshCore + LDFU |
+| `ldfu` | www.ldfu.eu (webový nástroj www.ldfu.eu/tool) | MeshCore + LDFU |
 | `cz` | tools.meshcore.cz (tools.meshcore.cz/ldfu) | MeshCore Czech |
 
 - **Nový updater** (nahraný načisto) začne s `ldfu`.
 - **Updater aktualizovaný ze starší verze** (1.1.x) zůstane na
   `cz`: přišel z tools.meshcore.cz.
-- Web, který updater nahraje, nastaví svůj zdroj sám (ldfu.eu `site ldfu`,
+- Web, který updater nahraje, nastaví svůj zdroj sám (www.ldfu.eu `site ldfu`,
   tools.meshcore.cz `site cz`).
 - Změna: stránka v updateru → **Nastavení → Zdroj firmwaru**, nebo příkaz
   `site ldfu|cz`. Uloží se v updateru; displej se nemění.
 - Kde tento návod píše tools.meshcore.cz, platí to pro `cz`; s `ldfu` je to
-  ldfu.eu. Seznamy a soubory ldfu.eu jsou v `/files/<část>/` (firmware,
-  bootloader, updater); když ldfu.eu nejde, stránka zkusí i
-  ldfu-eu.pages.dev (stejný web na Cloudflare Pages).
+  www.ldfu.eu. Seznamy a soubory www.ldfu.eu jsou v `/files/<část>/`
+  (firmware, bootloader, updater); když www.ldfu.eu nejde, stránka zkusí i
+  ldfu-eu.pages.dev (stejný web na Cloudflare Pages), od 1.2.1 i pro jeden
+  soubor, jehož stahování se přeruší. Updater 1.2.0 stahoval z ldfu.eu (bez
+  www).
+- Odkaz na nápovědu (záložka Info) otevře od 1.2.1 návody v jazyce stránky;
+  než www.ldfu.eu odpoví, vede na ldfu-eu.pages.dev.
 
 ## Obrazovky displeje (Heltec V4)
 
@@ -457,7 +461,7 @@ Odpovědi a události jsou JSON, jeden objekt na řádek, typ v poli `ev`.
 | `time <unix>` | aktuální čas (pro historii) | `time` |
 | `history` / `history clear` | historie aktualizací (nejnovější první) / smazat | `hist`…, `hist_end` |
 | `lang` / `lang en\|cs\|sk\|de\|pl` | jazyk displeje a stránky (od 1.2.0), uloží se | `info` |
-| `site` / `site ldfu\|cz` | zdroj firmwaru stránky: ldfu.eu nebo tools.meshcore.cz (od 1.2.0), uloží se | `info` |
+| `site` / `site ldfu\|cz` | zdroj firmwaru stránky: www.ldfu.eu nebo tools.meshcore.cz (od 1.2.0), uloží se | `info` |
 | `token` | tokeny uložené v updateru, jen pro koho jsou (od 1.2.0) | `token`…, `token_end` |
 | `token set <id\|any> <token hex>` | uložit token pro repeater, nebo pro všechny (`any`, platí 24 h); stejné ID = nový token | `token`…, `token_end` |
 | `token rm <id\|any>` / `token clear` | smazat jeden / všechny | `token`…, `token_end` |
@@ -615,7 +619,7 @@ after a successful download, just before the new one is stored.
 Tokens kept in the updater (1.2.0+, `token`, NVS, 16): tick **Keep the
 token in the updater for this repeater** on its card, and the updater uses the
 token whenever that repeater asks for one and none came (the updater's page,
-tools / ldfu.eu, another phone or computer). The token of **Command for the
+tools / www.ldfu.eu, another phone or computer). The token of **Command for the
 repeater** is kept for any repeater for 24 h. Tokens never leave the updater:
 the page sees only whom they are for (Settings > Tokens in the updater).
 
@@ -645,15 +649,18 @@ the same `%` formats in every language.
 
 Firmware source (1.2.0+): the setting `site` says where the updater's page
 downloads repeater firmware, the LDFU bootloader and a new updater version
-from, and which web it links to: `ldfu` = ldfu.eu (web tool ldfu.eu/tool,
+from, and which web it links to: `ldfu` = www.ldfu.eu (web tool www.ldfu.eu/tool,
 MeshCore + LDFU), `cz` = tools.meshcore.cz (tools.meshcore.cz/ldfu, MeshCore
 Czech). A new (fully flashed) updater starts with `ldfu`; one updated from an
 older version (1.1.x) keeps `cz`. The web that flashes the
 updater sets its own source; change it on the page (**Settings → Firmware
 source**) or with `site ldfu|cz` (answer `info`, which has `site`). Where this
-text says tools.meshcore.cz, that is `cz`; with `ldfu` it is ldfu.eu (lists and
-files under `/files/<part>/`; when ldfu.eu cannot be reached the page tries
-ldfu-eu.pages.dev, the same site on Cloudflare Pages).
+text says tools.meshcore.cz, that is `cz`; with `ldfu` it is www.ldfu.eu (lists
+and files under `/files/<part>/`; when www.ldfu.eu cannot be reached the page
+tries ldfu-eu.pages.dev, the same site on Cloudflare Pages, since 1.2.1 also for
+a single file whose download breaks off; updater 1.2.0 used ldfu.eu without
+www). Since 1.2.1 the help link (Info tab) opens the guides in the page's
+language and leads to ldfu-eu.pages.dev until www.ldfu.eu answers.
 
 ## Display screens (Heltec V4)
 

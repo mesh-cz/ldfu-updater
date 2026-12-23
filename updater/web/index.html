@@ -10,7 +10,7 @@
      WebSocket /ws: one command line per message, the answers as JSON lines (in
      binary messages; a line may span two). tools/embed_web.py packs it.
      Tabs: Update (#update), Firmware (#firmware), Settings (#settings), Info (#info).
-     The site (the updater's "site" setting, SITES below): ldfu.eu (MeshCore +
+     The site (the updater's "site" setting, SITES below): www.ldfu.eu (MeshCore +
      LDFU) or tools.meshcore.cz (MeshCore Czech); the texts name it as {site},
      its web tool as {tool} and its repeater firmware as {fw}.
      Firmware comes into the updater from a .zip on the device (downloaded from
@@ -262,7 +262,7 @@ ol.src li{margin:5px 0}
     </section>
     <section>
       <h2 data-t="sSite"></h2>
-      <select id="site" aria-labelledby="siteT"><option value="ldfu">ldfu.eu – MeshCore + LDFU</option><option value="cz">tools.meshcore.cz – MeshCore Czech</option></select>
+      <select id="site" aria-labelledby="siteT"><option value="ldfu">www.ldfu.eu – MeshCore + LDFU</option><option value="cz">tools.meshcore.cz – MeshCore Czech</option></select>
       <p class="mut" id="siteT" data-t="siteHint"></p>
     </section>
     <section>
@@ -286,7 +286,7 @@ ol.src li{margin:5px 0}
     <section>
       <h2 data-t="tInfo"></h2>
       <dl id="infoList"></dl>
-      <p class="mut"><a id="helpLink" href="https://ldfu.eu/docs/" target="_blank" rel="noopener" data-t="help"></a></p>
+      <p class="mut"><a id="helpLink" href="https://ldfu-eu.pages.dev/docs/" target="_blank" rel="noopener" data-t="help"></a></p>
     </section>
     <section>
       <h2 data-t="hTitle"></h2>
@@ -377,7 +377,7 @@ const TX = {
     bforget: "Zapomenout spárovaná zařízení", bforgetQ: "Zapomenout všechna spárovaná zařízení? Počítač nebo telefon se pak musí spárovat znovu.",
     bforgetHint: "Pro Bluetooth z počítače nebo Androidu ({tool}). Tato stránka Bluetooth nepotřebuje.",
     sOta: "Aktualizace updateru",
-    sSite: "Zdroj firmwaru", siteHint: "Odkud tato stránka stahuje firmware, bootloader a nové verze updateru a kam odkazuje. ldfu.eu nabízí MeshCore + LDFU, tools.meshcore.cz český MeshCore (MeshCore Czech).",
+    sSite: "Zdroj firmwaru", siteHint: "Odkud tato stránka stahuje firmware, bootloader a nové verze updateru a kam odkazuje. www.ldfu.eu nabízí MeshCore + LDFU, tools.meshcore.cz český MeshCore (MeshCore Czech).",
     tokSave: "Zapamatovat token v updateru pro tento repeater",
     tokStored: "uložený v updateru",
     cmdUpd: "Token je uložený i v updateru: použije ho i jiný telefon nebo počítač (24 h).",
@@ -543,7 +543,7 @@ const TX = {
     bforget: "Forget paired devices", bforgetQ: "Forget all paired devices? A computer or phone then has to pair again.",
     bforgetHint: "For Bluetooth from a computer or Android ({tool}). This page does not need Bluetooth.",
     sOta: "Updater update",
-    sSite: "Firmware source", siteHint: "Where this page downloads firmware, the bootloader and new updater versions from, and where it links to. ldfu.eu offers MeshCore + LDFU, tools.meshcore.cz the Czech MeshCore (MeshCore Czech).",
+    sSite: "Firmware source", siteHint: "Where this page downloads firmware, the bootloader and new updater versions from, and where it links to. www.ldfu.eu offers MeshCore + LDFU, tools.meshcore.cz the Czech MeshCore (MeshCore Czech).",
     tokSave: "Keep the token in the updater for this repeater",
     tokStored: "kept in the updater",
     cmdUpd: "The token is kept in the updater too: another phone or computer uses it as well (24 h).",
@@ -691,7 +691,7 @@ const TX = {
     bforget: "Zabudnúť spárované zariadenia", bforgetQ: "Zabudnúť všetky spárované zariadenia? Počítač alebo telefón sa potom musí spárovať znova.",
     bforgetHint: "Pre Bluetooth z počítača alebo Androidu ({tool}). Táto stránka Bluetooth nepotrebuje.",
     sOta: "Aktualizácia updatera",
-    sSite: "Zdroj firmvéru", siteHint: "Odkiaľ táto stránka sťahuje firmvér, bootloader a nové verzie updatera a kam odkazuje. ldfu.eu ponúka MeshCore + LDFU, tools.meshcore.cz český MeshCore (MeshCore Czech).",
+    sSite: "Zdroj firmvéru", siteHint: "Odkiaľ táto stránka sťahuje firmvér, bootloader a nové verzie updatera a kam odkazuje. www.ldfu.eu ponúka MeshCore + LDFU, tools.meshcore.cz český MeshCore (MeshCore Czech).",
     tokSave: "Zapamätať token v updateri pre tento repeater",
     tokStored: "uložený v updateri",
     cmdUpd: "Token je uložený aj v updateri: použije ho aj iný telefón alebo počítač (24 h).",
@@ -854,7 +854,7 @@ const TX = {
     bforget: "Gekoppelte Geräte vergessen", bforgetQ: "Alle gekoppelten Geräte vergessen? Computer oder Handy müssen sich dann neu koppeln.",
     bforgetHint: "Für Bluetooth vom Computer oder Android ({tool}). Diese Seite braucht kein Bluetooth.",
     sOta: "Updater aktualisieren",
-    sSite: "Firmware-Quelle", siteHint: "Woher diese Seite Firmware, den Bootloader und neue Updater-Versionen lädt und wohin sie verlinkt. ldfu.eu bietet MeshCore + LDFU, tools.meshcore.cz das tschechische MeshCore (MeshCore Czech).",
+    sSite: "Firmware-Quelle", siteHint: "Woher diese Seite Firmware, den Bootloader und neue Updater-Versionen lädt und wohin sie verlinkt. www.ldfu.eu bietet MeshCore + LDFU, tools.meshcore.cz das tschechische MeshCore (MeshCore Czech).",
     tokSave: "Token im Updater für diesen Repeater speichern",
     tokStored: "im Updater gespeichert",
     cmdUpd: "Der Token ist auch im Updater gespeichert: Auch ein anderes Handy oder ein Computer nutzt ihn (24 h).",
@@ -1017,7 +1017,7 @@ const TX = {
     bforget: "Zapomnij sparowane urządzenia", bforgetQ: "Zapomnieć wszystkie sparowane urządzenia? Komputer lub telefon będzie musiał sparować się ponownie.",
     bforgetHint: "Do Bluetooth z komputera lub Androida ({tool}). Ta strona nie potrzebuje Bluetooth.",
     sOta: "Aktualizacja updatera",
-    sSite: "Źródło firmware", siteHint: "Skąd ta strona pobiera firmware, bootloader i nowe wersje updatera oraz dokąd odsyła. ldfu.eu oferuje MeshCore + LDFU, tools.meshcore.cz czeski MeshCore (MeshCore Czech).",
+    sSite: "Źródło firmware", siteHint: "Skąd ta strona pobiera firmware, bootloader i nowe wersje updatera oraz dokąd odsyła. www.ldfu.eu oferuje MeshCore + LDFU, tools.meshcore.cz czeski MeshCore (MeshCore Czech).",
     tokSave: "Zapamiętaj token w updaterze dla tego repeatera",
     tokStored: "zapisany w updaterze",
     cmdUpd: "Token jest zapisany także w updaterze: użyje go też inny telefon lub komputer (24 h).",
@@ -1115,18 +1115,20 @@ const LOCALE = { en: "en-GB", cs: "cs-CZ", sk: "sk-SK", de: "de-DE", pl: "pl-PL"
 let lang = (() => { const l = (localStorage.getItem("ldfu.lang") || navigator.language || "en").slice(0, 2).toLowerCase(); return TX[l] ? l : "en"; })();
 // The site the page downloads from and names ({site}, {tool} in the texts): the updater's
 // "site" setting (1.2.0rc.3 and newer). The paths of the lists and files differ:
-// a file of ldfu.eu carries its own path ("local"), the bootloader and updater
+// a file of www.ldfu.eu carries its own path ("local"), the bootloader and updater
 // files of tools.meshcore.cz sit under /api/ldfu/<part>/<version>/<name>.
-// ldfu.eu: its Cloudflare Pages address too, used when ldfu.eu itself cannot be reached.
+// www.ldfu.eu: its Cloudflare Pages address too, used when www.ldfu.eu itself cannot be reached.
 const SITES = {
-  ldfu: { name: "ldfu.eu", tool: "ldfu.eu/tool", fwName: "MeshCore + LDFU", bases: ["https://ldfu.eu", "https://ldfu-eu.pages.dev"],
+  ldfu: { name: "www.ldfu.eu", tool: "www.ldfu.eu/tool", fwName: "MeshCore + LDFU", bases: ["https://www.ldfu.eu", "https://ldfu-eu.pages.dev"],
     fw: "/files/firmware/firmware.json", bl: "/files/bootloader/bootloader.json", upd: "/files/updater/updater.json", series: /-ldfu\.\d/,
-    help: (l) => `https://ldfu.eu/${l === "cs" ? "cs/" : ""}docs/` },
+    help: (l) => ldfuBase + "/" + (l === "cs" ? "cz/" : l === "en" ? "" : l + "/") + "docs/" },
   cz: { name: "tools.meshcore.cz", tool: "tools.meshcore.cz/ldfu", fwName: "MeshCore Czech", bases: ["https://tools.meshcore.cz"],
     fw: "/api/firmware/manifest.json", bl: "/api/ldfu/bootloader/bootloader.json", upd: "/api/ldfu/updater/updater.json",
     blFile: "/api/ldfu/bootloader/", updFile: "/api/ldfu/updater/", needLdfu: true, series: /-meshcz-/,
     help: () => "https://tools.meshcore.cz/ldfu/napoveda" },
 };
+// Until a successful request confirms the new domain, help is available on Pages.
+let ldfuBase = SITES.ldfu.bases[1];
 const siteId = () => (info && SITES[info.site] ? info.site : "ldfu");
 const site = () => SITES[siteId()];
 const siteText = (v) => (typeof v === "string" ? v.replace(/\{site\}/g, site().name).replace(/\{tool\}/g, site().tool).replace(/\{fw\}/g, site().fwName) : v);
@@ -1807,11 +1809,30 @@ async function fetchBytes(url, onPct, size) {
     throw e instanceof PageError ? e : new PageError(t("eNet"));
   } finally { clearTimeout(timer); }
 }
+// Retry transport errors only. Keep the same versioned path and the original
+// manifest's size and SHA-256 checks at each call site, before parsing or writing.
+async function fetchFile(url, onPct, size) {
+  const [primary, mirror] = SITES.ldfu.bases;
+  try {
+    return await fetchBytes(url, onPct, size);
+  } catch (error) {
+    if (!url.startsWith(primary + "/files/")) throw error;
+    return fetchBytes(mirror + url.slice(primary.length), onPct, size);
+  }
+}
 const getJson = async (url) => JSON.parse(new TextDecoder().decode(await fetchBytes(url)));
 // a list of the site: from the first of its addresses that answers; null when none does
 async function siteJson(path) {
   for (const base of site().bases) {
-    try { return { base, data: await getJson(base + path) }; } catch (e) { /* the next address */ }
+    try {
+      const data = await getJson(base + path);
+      if (site() === SITES.ldfu && SITES.ldfu.bases.includes(base)) {
+        if (!data || !Array.isArray(data.boards) || !data.version) continue;
+        ldfuBase = base;
+        $("helpLink").href = site().help(lang);
+      }
+      return { base, data };
+    } catch (e) { /* the next address */ }
   }
   return null;
 }
@@ -1930,7 +1951,7 @@ async function fromTools(f, ver, url) {
   if (busy()) return;
   setUp({ name: f.name, state: "dl", pct: 0 });
   try {
-    const u8 = await fetchBytes(url, (p) => setUp({ pct: p }), f.size);
+    const u8 = await fetchFile(url, (p) => setUp({ pct: p }), f.size);
     if (f.size && u8.length !== f.size) fail("eSize");
     if (sha256(u8) !== String(f.sha256).toLowerCase()) fail("eSha");
     await store(await parseFirmware(f.name, u8));
@@ -1985,7 +2006,7 @@ $("fwsNewGo").onclick = async () => {
   for (const p of plan) {
     setUp({ name: p.file.name, state: "dl", pct: 0 });
     try {
-      const u8 = await fetchBytes(p.url, (x) => setUp({ pct: x }), p.file.size);
+      const u8 = await fetchFile(p.url, (x) => setUp({ pct: x }), p.file.size);
       if (p.file.size && u8.length !== p.file.size) fail("eSize");
       if (sha256(u8) !== String(p.file.sha256).toLowerCase()) fail("eSha");
       const fw = await parseFirmware(p.file.name, u8);
@@ -2205,7 +2226,7 @@ $("otaToolsGo").onclick = async () => {
   if (!confirm(t("otaQ", f.name))) return;
   setUp({ name: f.name, state: "dl", pct: 0, ota: true });
   try {
-    const u8 = await fetchBytes(fileUrl(otaTools.base, f, site().updFile, d.version), (p) => setUp({ pct: p }), f.size);
+    const u8 = await fetchFile(fileUrl(otaTools.base, f, site().updFile, d.version), (p) => setUp({ pct: p }), f.size);
     if (f.size && u8.length !== f.size) fail("eSize");
     if (sha256(u8) !== String(f.sha256).toLowerCase()) fail("eSha");
     await otaFlash(f.name, u8);
