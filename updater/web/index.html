@@ -88,6 +88,8 @@ button:disabled{opacity:.45;cursor:default}
 #log .bad{color:var(--bad)} #log .ok{color:var(--ok)}
 .msg{padding:8px 10px;border-radius:8px;background:var(--chip);margin:8px 0;font-size:14px;white-space:pre-line}
 .msg.bad{color:var(--bad)}
+.msg.new{border:1px solid var(--acc)}
+section.new{border-color:var(--acc)}
 .pw{font-family:ui-monospace,Menlo,monospace;font-size:18px;letter-spacing:1px}
 .hist>div{padding:8px 0;border-top:1px solid var(--line,#8883);font-size:14px}
 .hist>div:first-child{border-top:0}
@@ -125,7 +127,7 @@ ol.src li{margin:5px 0}
   <nav id="tabs" role="tablist">
     <button data-tab="update" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="10" r="1.6"/><path d="M12 12v9M8.6 6.6a4.8 4.8 0 0 0 0 6.8M15.4 6.6a4.8 4.8 0 0 1 0 6.8M5.6 3.6a9 9 0 0 0 0 12.8M18.4 3.6a9 9 0 0 1 0 12.8"/></svg><span data-t="tUpdate"></span><b id="bUpdate"></b></button>
     <button data-tab="firmware" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 3v3M14.5 3v3M9.5 18v3M14.5 18v3M3 9.5h3M3 14.5h3M18 9.5h3M18 14.5h3"/></svg><span data-t="tFirmware"></span><b id="bFirmware"></b></button>
-    <button data-tab="settings" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-t="tSettings"></span></button>
+    <button data-tab="settings" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></svg><span data-t="tSettings"></span><b id="bSettings"></b></button>
     <button data-tab="info" role="tab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg><span data-t="tInfo"></span></button>
   </nav>
   <div id="up" hidden>
@@ -152,6 +154,7 @@ ol.src li{margin:5px 0}
   </section>
 
   <div id="t-update">
+    <div class="msg new" id="updNew" hidden><span id="updNewText"></span><div class="actions"><button class="small" id="updNewGo" data-t="updNewGo"></button></div></div>
     <section id="job" hidden>
       <h2 id="jobTitle"></h2>
       <div class="mut" id="jobFw"></div>
@@ -265,7 +268,7 @@ ol.src li{margin:5px 0}
       <select id="site" aria-labelledby="siteT"><option value="ldfu">www.ldfu.eu – MeshCore + LDFU</option><option value="cz">tools.meshcore.cz – MeshCore Czech</option></select>
       <p class="mut" id="siteT" data-t="siteHint"></p>
     </section>
-    <section>
+    <section id="otaSec">
       <h2 data-t="sOta"></h2>
       <p class="mut" id="otaVer"></p>
       <div id="otaTools" hidden>
@@ -402,6 +405,8 @@ const TX = {
     otaTools: (v) => `Na {site} je updater ${v}.`,
     otaToolsGo: (v) => `Stáhnout a nahrát ${v}`,
     otaToolsSame: (v) => `Na {site} je updater ${v} – žádná novější verze.`,
+    updNew: (v, cur) => `Na {site} je nový updater ${v} (teď běží ${cur}).`,
+    updNewGo: "Ukázat",
     otaQ: (n) => `Nahrát ${n} do updateru a restartovat ho? Spojení se na chvíli přeruší.`,
     otaBadName: "Tohle není soubor -app.bin updateru pro tuto desku.",
     otaDone: (n) => `✓ ${n} zapsán, updater se restartuje…`,
@@ -424,6 +429,7 @@ const TX = {
     cmdCopied: "Zkopírováno ✓", cmdCopyFail: "Nelze zkopírovat – příkaz je označený, zkopírujte ho ručně",
     cmdSent: (time) => `Příkaz zkopírován. Token je uložený v tomto prohlížeči a vyplňuje se, dokud aktualizace s ním neproběhne úspěšně (nejdéle do ${time}).`,
     cmdNotSent: "Token se použije, až příkaz zkopírujete.",
+    cmdNewQ: (tok, time) => `Token ${tok} už je zkopírovaný (platí do ${time}) a repeater, kterému jste příkaz poslali, čeká právě na něj. Vytvořit nový token? Starý se vyplňuje, dokud nezkopírujete nový příkaz.`,
     cmdOld: "Vyžaduje firmware novější než v1.19.0.03. Starší firmware odpoví „ERR: bad frequency“ a nic neudělá: pošlete jen start ldfu ota a token opište z odpovědi.",
     fw: "Firmware", update: "Aktualizovat", tagBl: "BOOTLOADER: ",
     age: (s) => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`,
@@ -568,6 +574,8 @@ const TX = {
     otaTools: (v) => `{site} has updater ${v}.`,
     otaToolsGo: (v) => `Download and flash ${v}`,
     otaToolsSame: (v) => `{site} has updater ${v} – nothing newer.`,
+    updNew: (v, cur) => `{site} has a new updater ${v} (running now: ${cur}).`,
+    updNewGo: "Show",
     otaQ: (n) => `Flash ${n} into the updater and restart it? The link drops for a moment.`,
     otaBadName: "This is not an updater -app.bin file for this board.",
     otaDone: (n) => `✓ ${n} written, the updater restarts…`,
@@ -590,6 +598,7 @@ const TX = {
     cmdCopied: "Copied ✓", cmdCopyFail: "Cannot copy – the command is selected, copy it by hand",
     cmdSent: (time) => `Command copied. The token is kept in this browser and fills in until an update with it succeeds (at most until ${time}).`,
     cmdNotSent: "The token is used once you copy the command.",
+    cmdNewQ: (tok, time) => `Token ${tok} has already been copied (valid until ${time}) and the repeater you sent the command to waits for exactly this one. Create a new token? The old one keeps filling in until you copy the new command.`,
     cmdOld: "Needs firmware newer than v1.19.0.03. Older firmware answers \"ERR: bad frequency\" and does nothing: send just start ldfu ota and copy the token from the answer.",
     fw: "Firmware", update: "Update", tagBl: "BOOTLOADER: ",
     age: (s) => s < 60 ? `${s} s` : `${Math.floor(s / 60)} min`,
@@ -716,6 +725,8 @@ const TX = {
     otaTools: (v) => `Na {site} je updater ${v}.`,
     otaToolsGo: (v) => `Stiahnuť a nahrať ${v}`,
     otaToolsSame: (v) => `Na {site} je updater ${v} – žiadna novšia verzia.`,
+    updNew: (v, cur) => `Na {site} je nový updater ${v} (teraz beží ${cur}).`,
+    updNewGo: "Ukázať",
     otaQ: (n) => `Nahrať ${n} do updatera a reštartovať ho? Spojenie sa na chvíľu preruší.`,
     otaBadName: "Toto nie je súbor -app.bin updatera pre túto dosku.",
     otaDone: (n) => `✓ ${n} zapísaný, updater sa reštartuje…`,
@@ -737,6 +748,7 @@ const TX = {
     cmdCopied: "Skopírované ✓", cmdCopyFail: "Nedá sa skopírovať – príkaz je označený, skopírujte ho ručne",
     cmdSent: (time) => `Príkaz skopírovaný. Token je uložený v tomto prehliadači a vypĺňa sa, kým aktualizácia s ním neprebehne úspešne (najdlhšie do ${time}).`,
     cmdNotSent: "Token sa použije, keď príkaz skopírujete.",
+    cmdNewQ: (tok, time) => `Token ${tok} už je skopírovaný (platí do ${time}) a repeater, ktorému ste príkaz poslali, čaká práve naň. Vytvoriť nový token? Starý sa vypĺňa, kým neskopírujete nový príkaz.`,
     cmdOld: "Vyžaduje firmvér novší než v1.19.0.03. Starší firmvér odpovie „ERR: bad frequency“ a nič neurobí: pošlite len start ldfu ota a token opíšte z odpovede.",
     fw: "Firmvér", update: "Aktualizovať",
     cTok: "chce token", cNoApp: "bez firmvéru", cResume: "prerušená aktualizácia", cBl: "bootloader rádiom",
@@ -879,6 +891,8 @@ const TX = {
     otaTools: (v) => `Auf {site} gibt es Updater ${v}.`,
     otaToolsGo: (v) => `${v} laden und flashen`,
     otaToolsSame: (v) => `Auf {site} gibt es Updater ${v} – nichts Neueres.`,
+    updNew: (v, cur) => `Auf {site} gibt es einen neuen Updater ${v} (läuft jetzt: ${cur}).`,
+    updNewGo: "Anzeigen",
     otaQ: (n) => `${n} in den Updater flashen und neu starten? Die Verbindung bricht kurz ab.`,
     otaBadName: "Das ist keine Updater-Datei -app.bin für dieses Board.",
     otaDone: (n) => `✓ ${n} geschrieben, der Updater startet neu…`,
@@ -900,6 +914,7 @@ const TX = {
     cmdCopied: "Kopiert ✓", cmdCopyFail: "Kopieren nicht möglich – der Befehl ist markiert, kopieren Sie ihn von Hand",
     cmdSent: (time) => `Befehl kopiert. Der Token ist in diesem Browser gespeichert und wird eingetragen, bis ein Update damit erfolgreich war (längstens bis ${time}).`,
     cmdNotSent: "Der Token wird verwendet, sobald Sie den Befehl kopieren.",
+    cmdNewQ: (tok, time) => `Der Token ${tok} wurde bereits kopiert (gültig bis ${time}), und der Repeater, an den Sie den Befehl geschickt haben, wartet genau auf ihn. Neuen Token erstellen? Der alte wird weiter eingetragen, bis Sie den neuen Befehl kopieren.`,
     cmdOld: "Braucht Firmware neuer als v1.19.0.03. Ältere Firmware antwortet „ERR: bad frequency“ und tut nichts: Senden Sie nur start ldfu ota und übernehmen Sie den Token aus der Antwort.",
     fw: "Firmware", update: "Aktualisieren",
     cTok: "Token", cNoApp: "ohne Firmware", cResume: "unterbrochenes Update", cBl: "Bootloader per Funk",
@@ -1042,6 +1057,8 @@ const TX = {
     otaTools: (v) => `Na {site} jest updater ${v}.`,
     otaToolsGo: (v) => `Pobierz i wgraj ${v}`,
     otaToolsSame: (v) => `Na {site} jest updater ${v} – brak nowszej wersji.`,
+    updNew: (v, cur) => `Na {site} jest nowy updater ${v} (teraz działa ${cur}).`,
+    updNewGo: "Pokaż",
     otaQ: (n) => `Wgrać ${n} do updatera i go zrestartować? Połączenie na chwilę się przerwie.`,
     otaBadName: "To nie jest plik -app.bin updatera dla tej płytki.",
     otaDone: (n) => `✓ ${n} zapisany, updater się restartuje…`,
@@ -1063,6 +1080,7 @@ const TX = {
     cmdCopied: "Skopiowano ✓", cmdCopyFail: "Nie można skopiować – polecenie jest zaznaczone, skopiuj je ręcznie",
     cmdSent: (time) => `Polecenie skopiowane. Token jest zapisany w tej przeglądarce i uzupełnia się, dopóki aktualizacja z nim się nie powiedzie (najdłużej do ${time}).`,
     cmdNotSent: "Token zostanie użyty, gdy skopiujesz polecenie.",
+    cmdNewQ: (tok, time) => `Token ${tok} został już skopiowany (ważny do ${time}), a repeater, do którego wysłano polecenie, czeka właśnie na niego. Utworzyć nowy token? Stary jest uzupełniany, dopóki nie skopiujesz nowego polecenia.`,
     cmdOld: "Wymaga firmware nowszego niż v1.19.0.03. Starszy firmware odpowie „ERR: bad frequency” i nic nie zrobi: wyślij tylko start ldfu ota i przepisz token z odpowiedzi.",
     fw: "Firmware", update: "Aktualizuj",
     cTok: "wymaga tokenu", cNoApp: "bez firmware", cResume: "przerwana aktualizacja", cBl: "bootloader przez radio",
@@ -1592,6 +1610,7 @@ function cmdFreq(v) {
   const f = parseFloat(s);
   return (f >= 430 && f <= 440) || (f >= 863 && f <= 870) || (f >= 902 && f <= 928) ? s : "";
 }
+const cmdUntil = (live) => new Date(live.at + CMD_KEEP_MS).toLocaleString(LOCALE[lang] || "en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" });
 function renderCmd() {
   if (!cmdDraft) {
     const live = cmdLive();
@@ -1606,9 +1625,7 @@ function renderCmd() {
   $("cmdCopy").disabled = !freq;
   $("cmdCopy").textContent = cmdFlash || t("cmdCopy");
   const live = cmdLive();
-  $("cmdState").textContent = live && live.token === cmdDraft.token
-    ? t("cmdSent", new Date(live.at + CMD_KEEP_MS).toLocaleString(LOCALE[lang] || "en-GB", { weekday: "short", hour: "2-digit", minute: "2-digit" }))
-    : t("cmdNotSent");
+  $("cmdState").textContent = live && live.token === cmdDraft.token ? t("cmdSent", cmdUntil(live)) : t("cmdNotSent");
   if (live && live.token === cmdDraft.token && updTok && updTok.some((k) => k.id === "any")) $("cmdState").textContent += " " + t("cmdUpd");
 }
 // the page is usually not a secure context (http on the updater's Wi-Fi): no navigator.clipboard, so execCommand
@@ -1640,7 +1657,13 @@ $("cmdCopy").onclick = () => {
   setTimeout(() => { cmdFlash = ""; renderCmd(); }, ok ? 1600 : 4000);
 };
 $("cmdLine").addEventListener("copy", cmdTake);
-$("cmdNew").onclick = () => { cmdDraft = { ...cmdDraft, token: newToken() }; renderCmd(); };
+// a token already copied may be what a repeater waits for: a new one only after asking (not copied yet: nothing to lose)
+$("cmdNew").onclick = () => {
+  const live = cmdLive();
+  if (live && live.token === cmdDraft.token && !confirm(t("cmdNewQ", live.token, cmdUntil(live)))) return;
+  cmdDraft = { ...cmdDraft, token: newToken() };
+  renderCmd();
+};
 $("cmdFreq").oninput = () => { cmdDraft.freq = $("cmdFreq").value.trim(); cmdDraft.auto = false; renderCmd(); };
 
 // ---- update ----
@@ -2240,14 +2263,29 @@ function renderOta() {
   if (!own && info && !otaTools.state) loadOtaTools();
   const d = otaTools.data, b = d && info ? d.boards.find((x) => x.id === info.board) : null;
   const show = !own && !!info && !!b && !!b.files && !!b.files.app;
+  const newer = show && verNewer(d.version, info.ver);
+  renderUpdNew(newer ? d.version : "");
   $("otaTools").hidden = !show;
   if (!show) return;
-  const newer = verNewer(d.version, info.ver);
   $("otaToolsText").textContent = newer ? t("otaTools", d.version) : t("otaToolsSame", d.version);
   $("otaToolsGo").hidden = !newer;
+  $("otaToolsGo").className = newer ? "" : "sec";
   $("otaToolsGo").textContent = t("otaToolsGo", d.version);
   $("otaToolsGo").disabled = busy();
 }
+
+// A newer updater on the site (stable list, only through another network): the card in Settings
+// is outlined, the Settings tab shows an arrow, the Update tab a short notice with a jump to the card.
+function renderUpdNew(v) {
+  $("otaSec").classList.toggle("new", !!v);
+  $("bSettings").textContent = v ? "↑" : "";
+  $("updNew").hidden = !v;
+  if (v) $("updNewText").textContent = t("updNew", v, info.ver);
+}
+$("updNewGo").onclick = () => {
+  showTab("settings");   // below the sticky header, not under it
+  window.scrollTo(0, $("otaSec").getBoundingClientRect().top + window.scrollY - document.querySelector(".top").offsetHeight - 8);
+};
 
 // ---- update history ----
 function renderHist() {

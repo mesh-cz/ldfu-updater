@@ -3,6 +3,53 @@
 Versions of the LDFU updater (`LDFU_UPDATER_VERSION` in `updater/platformio.ini`,
 tags `updater-v<version>`).
 
+## 1.2.2 (2026-12-28)
+
+Stable version, the same code as 1.2.2rc.2 (tested on hardware). Only the
+updater's web page changes; the radio protocol, the display and the settings
+stay as in 1.2.1.
+
+- A newer updater is hard to miss: when the page is opened through home Wi-Fi
+  or a hotspot and the firmware source (www.ldfu.eu or tools.meshcore.cz) has a
+  newer stable updater, an arrow ↑ shows on the **Settings** tab, a short
+  notice at the top of the **Update** tab has **Show** (jumps to the card), and
+  the **Updater update** card is outlined in blue with **Download and flash**
+  as the main button. On the updater's own Wi-Fi (no internet) nothing changes.
+  The page lives in the updater, so the notice works from 1.2.2 on; 1.2.1 and
+  older show only the line in Settings.
+- **New token** on the "Command for the repeater" card asks first when the
+  token shown has already been copied (valid 24 h): a repeater the command was
+  sent to may wait for exactly that token, so a stray click no longer replaces
+  it. A token not copied yet is replaced at once.
+
+## 1.2.2rc.2 (2026-12-28)
+
+Test version. Only the updater's web page changes; the radio protocol, the
+display and the settings stay as in 1.2.1.
+
+- **New token** on the "Command for the repeater" card asks first when the
+  token shown has already been copied (valid 24 h): a repeater the command
+  was sent to may wait for exactly that token, so a stray click no longer
+  replaces it. A token not copied yet is replaced at once, as before.
+- Includes 1.2.2rc.1: an arrow ↑ on the **Settings** tab, a notice on the
+  **Update** tab and the outlined **Updater update** card when a newer stable
+  updater is on the firmware source.
+
+## 1.2.2rc.1 (2026-12-23)
+
+Test version. Only the updater's web page changes; the radio protocol, the
+display and the settings stay as in 1.2.1.
+
+- A newer updater on the firmware source (www.ldfu.eu or tools.meshcore.cz,
+  page opened through home Wi-Fi or a hotspot) is now hard to miss: an arrow
+  ↑ on the **Settings** tab, a short notice at the top of the **Update** tab
+  with **Show**, which jumps to the card, and the **Updater update** card
+  outlined in blue with **Download and flash** as the main button. Only stable
+  versions newer than the running one count; on the updater's own Wi-Fi
+  (no internet) nothing changes.
+- The notice appears from this version on: the page lives in the updater, so
+  1.2.1 and older still show only the line in Settings.
+
 ## 1.2.1 (2026-12-23)
 
 Only the updater's web page changes; the radio protocol, the display and the

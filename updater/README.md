@@ -55,7 +55,11 @@ ho všechny tři desky), zkontroluje CRC32, obraz ESP-IDF a značku desky
 (soubor pro jinou desku nebo `merged.bin` odmítne) a restartuje se do nové
 verze. Uložené firmwary, historie i nastavení zůstanou. Když se nahrávání
 přeruší nebo soubor nesedí, běží dál stará verze. Přes domácí Wi-Fi /
-hotspot stránka nabídne i stabilní verzi z tools.meshcore.cz, je-li novější.
+hotspot stránka nabídne i stabilní verzi ze zvoleného zdroje (www.ldfu.eu nebo
+tools.meshcore.cz), je-li novější. Od 1.2.2 na ni stránka upozorní: šipka ↑ na
+záložce Nastavení, krátký pruh nahoře na záložce Aktualizace s tlačítkem
+**Ukázat** (skočí na kartu) a karta Aktualizace updateru s modrým okrajem. Přes
+vlastní Wi-Fi updateru není internet, tam stránka o nové verzi neví.
 Displej ukazuje průběh („Aktualizace updateru“).
 
 ## Historie aktualizací (od 1.1.0)
@@ -179,7 +183,9 @@ Safari, Firefox).
     stránky) a sám se vyplňuje u repeaterů, které token vyžadují, dokud
     aktualizace s ním neproběhne úspěšně, nejdéle 24 hodin (od 1.2.0, dřív
     30 minut). Vyžaduje firmware repeateru v1.19.0.04 a novější (starší
-    odpoví `ERR: bad frequency`).
+    odpoví `ERR: bad frequency`). **Nový token** se od 1.2.2 nejdřív zeptá,
+    když je zobrazený token už zkopírovaný (repeater může čekat právě na něj);
+    nezkopírovaný token vymění hned.
   - **Firmwary:** uložené firmwary (smazání, volné místo) a návod, jak firmware
     do updateru dostat: odpojit se od Wi-Fi updateru, otevřít
     tools.meshcore.cz/ldfu, připojit updater přes Bluetooth nebo USB a firmware
@@ -550,7 +556,8 @@ its board in the updater points to the Firmware tab; since 1.1.0 a
 `start ldfu ota <MHz> <token>` to copy, so a lost answer from the repeater
 does not matter: repeater firmware v1.19.0.04 and newer; once copied, the
 token is kept in that browser and fills in until an update with it succeeds,
-at most 24 hours, since 1.2.0), Firmware (stored
+at most 24 hours, since 1.2.0; since 1.2.2 **New token** asks first when the
+token shown was already copied), Firmware (stored
 firmwares and how to store more: leave the updater's Wi-Fi, open
 tools.meshcore.cz/ldfu, connect the updater over Bluetooth or USB and store the
 firmware there; over its own network `LDFU-XXXX` the page downloads nothing, over a
@@ -596,7 +603,12 @@ update) or tools.meshcore.cz/ldfu over Bluetooth / USB uploads the
 into the second application partition; after the CRC32, the ESP-IDF image
 check and the board mark (another board's file or a `merged.bin` is refused)
 the updater restarts into it. Stored firmwares, history and settings stay; a
-broken upload leaves the old version running. Writing the `-app.bin` with
+broken upload leaves the old version running. Through home Wi-Fi / a hotspot
+the page also offers the stable version from the chosen source when it is
+newer; since 1.2.2 it points to it: an arrow ↑ on the Settings tab, a short
+notice at the top of the Update tab with **Show** (jumps to the card) and the
+Updater update card outlined in blue. On the updater's own Wi-Fi there is no
+internet, so the page cannot know. Writing the `-app.bin` with
 esptool at 0x10000 afterwards also needs 8 KiB of `0xFF` at 0xE000 (otadata).
 Update history (1.1.0+): the last 30 repeater updates (`history`, `hist`
 events: time, repeater, firmware, result, duration, signal); the pages send
